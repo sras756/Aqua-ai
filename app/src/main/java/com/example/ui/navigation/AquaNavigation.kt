@@ -155,7 +155,15 @@ fun AquaRootApp(
     onConsumeBrowserQuery: () -> Unit = {}
 ) {
     val appContext = LocalContext.current.applicationContext
-    if (FirebaseApp.getApps(appContext).isEmpty()) {
+    val firebaseReady = remember(appContext) {
+        if (FirebaseApp.getApps(appContext).isNotEmpty()) {
+            true
+        } else {
+            runCatching { FirebaseApp.initializeApp(appContext) != null }.getOrDefault(false) ||
+                FirebaseApp.getApps(appContext).isNotEmpty()
+        }
+    }
+    if (!firebaseReady) {
         AquaAiTheme(darkThemeMode = "aqua_abyss") {
             Box(
                 modifier = Modifier
@@ -169,7 +177,7 @@ fun AquaRootApp(
                         style = MaterialTheme.typography.headlineSmall
                     )
                     Text(
-                        text = "This build needs the Firebase Android configuration file (google-services.json). Add the file for this app and rebuild.",
+                        text = "This build needs the Firebase Android configuration file (google-services.json). Ensure app/google-services.json is committed/present before building the APK.",
                         textAlign = TextAlign.Center
                     )
                 }

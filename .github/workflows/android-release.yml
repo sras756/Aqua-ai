@@ -36,16 +36,28 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Ensure local environment & debug keystore exist for CI
+      - name: Verify google-services.json & prepare CI keystore
         run: |
+          if [ ! -f app/google-services.json ]; then
+            echo "ERROR: app/google-services.json is missing! Push latest files from AI Studio or add app/google-services.json before building."
+            exit 1
+          fi
+          if ! grep -q "com.aistudio.aquaai.vqrzmn" app/google-services.json; then
+            echo "ERROR: app/google-services.json does not contain package com.aistudio.aquaai.vqrzmn."
+            exit 1
+          fi
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env
           fi
           if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v -keystore debug.keystore \
-              -storepass android -alias androiddebugkey -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+            if [ -f debug.keystore.base64 ]; then
+              base64 --decode debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -v -keystore debug.keystore \
+                -storepass android -alias androiddebugkey -keypass android \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
           fi
 
       - name: Build Debug APK & AAB Package
