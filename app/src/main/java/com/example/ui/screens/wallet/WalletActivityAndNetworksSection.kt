@@ -2,6 +2,7 @@ package com.example.ui.screens.wallet
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,11 +11,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -43,22 +46,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.AquaAbyss
-import com.example.ui.theme.AquaAmber
-import com.example.ui.theme.AquaBorderGlow
-import com.example.ui.theme.AquaCardSurface
-import com.example.ui.theme.AquaCoralError
-import com.example.ui.theme.AquaCyan
-import com.example.ui.theme.AquaDeepSurface
-import com.example.ui.theme.AquaIceText
-import com.example.ui.theme.AquaMintSuccess
-import com.example.ui.theme.AquaMutedText
-import com.example.ui.theme.AquaTeal
+import com.example.ui.theme.AquaTheme
 import com.example.wallet.core.AquaWalletCoordinator
 import com.example.wallet.core.NetworkConfig
 import com.example.wallet.core.TokenDefinition
@@ -75,6 +69,7 @@ fun WalletTransactionsSection(
     onRetryTx: (WalletTxRecord) -> Unit,
     onOpenExplorer: (String) -> Unit
 ) {
+    val c = AquaTheme.colors
     var statusFilter by remember { mutableStateOf("ALL") }
     val filtered = remember(transactions, statusFilter) {
         when (statusFilter) {
@@ -86,7 +81,7 @@ fun WalletTransactionsSection(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(AquaAbyss),
+            .background(Color.Transparent),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -96,29 +91,36 @@ fun WalletTransactionsSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("TRANSACTION ACTIVITY", style = MaterialTheme.typography.titleMedium, color = AquaIceText)
+                Text(
+                    "TRANSACTION ACTIVITY",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = c.textPrimary,
+                    modifier = Modifier.weight(1f)
+                )
                 OutlinedButton(
                     onClick = { coordinator.refreshTransactions() },
                     enabled = !busy,
                     modifier = Modifier.height(48.dp).testTag("tx_sync_button")
                 ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = null, tint = AquaCyan, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.Refresh, contentDescription = null, tint = c.accentCyan, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Sync Chain", color = AquaCyan)
+                    Text("Sync Chain", color = c.accentCyan, maxLines = 1, softWrap = false)
                 }
             }
         }
 
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 listOf("ALL", "PENDING", "CONFIRMED", "FAILED").forEach { f ->
                     FilterChip(
                         selected = statusFilter == f,
                         onClick = { statusFilter = f },
-                        label = { Text(f) },
+                        label = { Text(f, maxLines = 1, softWrap = false) },
                         modifier = Modifier.testTag("tx_filter_$f")
                     )
                 }
@@ -129,21 +131,21 @@ fun WalletTransactionsSection(
             Text(
                 text = "Locally broadcast EVM, Solana, and Bitcoin transactions start as PENDING until confirmed on-chain. Live Solana and Bitcoin inbound/outbound history syncs directly from chain RPCs/Esplora.",
                 style = MaterialTheme.typography.bodySmall,
-                color = AquaMutedText
+                color = c.textMuted
             )
         }
 
         if (filtered.isEmpty()) {
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = AquaCardSurface),
+                    colors = CardDefaults.cardColors(containerColor = c.cardSurface),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = "No transactions matching '$statusFilter' yet.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = AquaMutedText,
+                        color = c.textMuted,
                         modifier = Modifier.padding(16.dp)
                     )
                 }
@@ -151,12 +153,12 @@ fun WalletTransactionsSection(
         } else {
             items(filtered, key = { it.txHash + it.idempotencyKey }) { tx ->
                 val statusColor = when (tx.status) {
-                    TxStatus.CONFIRMED -> AquaMintSuccess
-                    TxStatus.PENDING -> AquaAmber
-                    TxStatus.FAILED -> AquaCoralError
+                    TxStatus.CONFIRMED -> c.success
+                    TxStatus.PENDING -> c.amber
+                    TxStatus.FAILED -> c.error
                 }
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = AquaCardSurface),
+                    colors = CardDefaults.cardColors(containerColor = c.cardSurface),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -174,8 +176,9 @@ fun WalletTransactionsSection(
                             Text(
                                 text = "${tx.direction.name} • ${tx.amountDisplay}",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = AquaIceText,
-                                fontWeight = FontWeight.Bold
+                                color = c.textPrimary,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f)
                             )
                             Surface(
                                 color = statusColor.copy(alpha = 0.16f),
@@ -192,22 +195,22 @@ fun WalletTransactionsSection(
                         Text(
                             text = "${tx.networkName} • Fee: ${tx.feeDisplay}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = AquaTeal
+                            color = c.accentTeal
                         )
                         Text(
                             text = "Hash: ${tx.txHash}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = AquaMutedText,
+                            color = c.textMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = DateFormat.getDateTimeInstance().format(Date(tx.timestampMs)),
                             style = MaterialTheme.typography.labelSmall,
-                            color = AquaMutedText
+                            color = c.textMuted
                         )
                         tx.errorMessage?.takeIf { it.isNotBlank() }?.let { err ->
-                            Text("Failure reason: $err", color = AquaCoralError, style = MaterialTheme.typography.bodySmall)
+                            Text("Failure reason: $err", color = c.error, style = MaterialTheme.typography.bodySmall)
                         }
 
                         Row(
@@ -219,9 +222,9 @@ fun WalletTransactionsSection(
                                     onClick = { coordinator.refreshSingleTxStatus(tx) },
                                     modifier = Modifier.weight(1f).height(48.dp)
                                 ) {
-                                    Icon(Icons.Filled.Refresh, contentDescription = null, tint = AquaAmber, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Filled.Refresh, contentDescription = null, tint = c.amber, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Check Status", color = AquaAmber)
+                                    Text("Check Status", color = c.amber, maxLines = 1, softWrap = false)
                                 }
                             }
                             if (tx.status == TxStatus.FAILED) {
@@ -229,9 +232,9 @@ fun WalletTransactionsSection(
                                     onClick = { onRetryTx(tx) },
                                     modifier = Modifier.weight(1f).height(48.dp)
                                 ) {
-                                    Icon(Icons.Filled.Replay, contentDescription = null, tint = AquaCyan, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Filled.Replay, contentDescription = null, tint = c.accentCyan, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Retry", color = AquaCyan)
+                                    Text("Retry", color = c.accentCyan, maxLines = 1, softWrap = false)
                                 }
                             }
                             if (tx.explorerUrl.isNotBlank()) {
@@ -239,9 +242,9 @@ fun WalletTransactionsSection(
                                     onClick = { onOpenExplorer(tx.explorerUrl) },
                                     modifier = Modifier.weight(1f).height(48.dp)
                                 ) {
-                                    Icon(Icons.Filled.OpenInBrowser, contentDescription = null, tint = AquaCyan, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Filled.OpenInBrowser, contentDescription = null, tint = c.accentCyan, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Explorer", color = AquaCyan)
+                                    Text("Explorer", color = c.accentCyan, maxLines = 1, softWrap = false)
                                 }
                             }
                         }
@@ -260,6 +263,7 @@ fun WalletNetworksAndTokensSection(
     tokens: List<TokenDefinition>,
     coordinator: AquaWalletCoordinator
 ) {
+    val c = AquaTheme.colors
     var showAddNetForm by remember { mutableStateOf(false) }
     var netName by remember { mutableStateOf("") }
     var netSymbol by remember { mutableStateOf("") }
@@ -274,18 +278,31 @@ fun WalletNetworksAndTokensSection(
     var tokContract by remember { mutableStateOf("") }
     var tokDecimals by remember { mutableStateOf("18") }
 
+    val canSaveNet = netName.isNotBlank() &&
+        netSymbol.isNotBlank() &&
+        (netChainId.toLongOrNull() ?: 0L) > 0L &&
+        (netRpc.trim().startsWith("https://", ignoreCase = true) || netRpc.trim().startsWith("http://", ignoreCase = true))
+
+    val parsedDecimals = tokDecimals.toIntOrNull()
+    val canSaveToken = tokSymbol.isNotBlank() &&
+        tokName.isNotBlank() &&
+        tokContract.isNotBlank() &&
+        parsedDecimals != null &&
+        parsedDecimals in 0..36
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(AquaAbyss),
+            .background(Color.Transparent)
+            .imePadding(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Card(
-                colors = CardDefaults.cardColors(containerColor = AquaCardSurface),
+                colors = CardDefaults.cardColors(containerColor = c.cardSurface),
                 shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth().border(1.dp, AquaBorderGlow, RoundedCornerShape(18.dp))
+                modifier = Modifier.fillMaxWidth().border(1.dp, c.borderGlow, RoundedCornerShape(18.dp))
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -293,11 +310,11 @@ fun WalletNetworksAndTokensSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Enable Testnets", style = MaterialTheme.typography.titleSmall, color = AquaIceText)
+                        Text("Enable Testnets", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
                         Text(
                             "Includes Ethereum Sepolia, Solana Devnet & Bitcoin Testnet4",
                             style = MaterialTheme.typography.bodySmall,
-                            color = AquaMutedText
+                            color = c.textMuted
                         )
                     }
                     Switch(
@@ -315,14 +332,14 @@ fun WalletNetworksAndTokensSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("BLOCKCHAIN NETWORKS", style = MaterialTheme.typography.labelLarge, color = AquaCyan)
+                Text("BLOCKCHAIN NETWORKS", style = MaterialTheme.typography.labelLarge, color = c.accentCyan, modifier = Modifier.weight(1f))
                 OutlinedButton(
                     onClick = { showAddNetForm = !showAddNetForm },
                     modifier = Modifier.height(48.dp).testTag("networks_add_custom_button")
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = null, tint = AquaCyan, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.Add, contentDescription = null, tint = c.accentCyan, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Custom EVM RPC", color = AquaCyan)
+                    Text("Custom EVM RPC", color = c.accentCyan, maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -330,32 +347,45 @@ fun WalletNetworksAndTokensSection(
         if (showAddNetForm) {
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = AquaDeepSurface),
+                    colors = CardDefaults.cardColors(containerColor = c.deepSurface),
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().border(1.dp, AquaCyan.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                    modifier = Modifier.fillMaxWidth().border(1.dp, c.accentCyan.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Add Custom EVM Network", style = MaterialTheme.typography.titleSmall, color = AquaIceText)
+                        Text("Add Custom EVM Network", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
                         WalletField(netName, { netName = it }, "Network Name", "Optimism")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             WalletField(netSymbol, { netSymbol = it }, "Native Symbol", "ETH", modifier = Modifier.weight(1f))
-                            WalletField(netChainId, { netChainId = it }, "Chain ID", "10", modifier = Modifier.weight(1f))
+                            WalletField(
+                                value = netChainId,
+                                onValueChange = { if (it.all(Char::isDigit)) netChainId = it },
+                                label = "Chain ID",
+                                placeholder = "10",
+                                modifier = Modifier.weight(1f),
+                                keyboardType = KeyboardType.Number
+                            )
                         }
-                        WalletField(netRpc, { netRpc = it }, "HTTPS RPC URL", "https://...")
-                        WalletField(netExplorer, { netExplorer = it }, "Explorer Tx URL Base", "https://optimistic.etherscan.io/tx/")
+                        WalletField(netRpc, { netRpc = it }, "HTTPS RPC URL", "https://...", keyboardType = KeyboardType.Uri)
+                        WalletField(netExplorer, { netExplorer = it }, "Explorer Tx URL Base", "https://optimistic.etherscan.io/tx/", keyboardType = KeyboardType.Uri)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Switch(checked = netIsTestnet, onCheckedChange = { netIsTestnet = it })
                             Spacer(Modifier.width(8.dp))
-                            Text("Mark as Testnet", color = AquaMutedText, style = MaterialTheme.typography.bodySmall)
+                            Text("Mark as Testnet", color = c.textMuted, style = MaterialTheme.typography.bodySmall)
                         }
                         Button(
                             onClick = {
                                 val cid = netChainId.toLongOrNull() ?: 0L
                                 coordinator.addCustomEvmNetwork(netName, netSymbol, cid, netRpc, netExplorer, netIsTestnet)
+                                netName = ""
+                                netSymbol = ""
+                                netChainId = ""
+                                netRpc = ""
+                                netExplorer = ""
                                 showAddNetForm = false
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = AquaCyan, contentColor = AquaAbyss),
-                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                            enabled = canSaveNet,
+                            colors = ButtonDefaults.buttonColors(containerColor = c.accentCyan, contentColor = c.onAccent),
+                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("networks_save_custom_button")
                         ) {
                             Text("Save Custom Network", fontWeight = FontWeight.Bold)
                         }
@@ -367,11 +397,11 @@ fun WalletNetworksAndTokensSection(
         items(networks, key = { it.id }) { net ->
             val isActive = net.id == activeNetworkId
             Card(
-                colors = CardDefaults.cardColors(containerColor = AquaCardSurface),
+                colors = CardDefaults.cardColors(containerColor = c.cardSurface),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, if (isActive) AquaCyan else AquaBorderGlow, RoundedCornerShape(16.dp))
+                    .border(1.dp, if (isActive) c.accentCyan else c.borderGlow, RoundedCornerShape(16.dp))
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -382,29 +412,29 @@ fun WalletNetworksAndTokensSection(
                         Text(
                             text = "${net.name} (${net.nativeSymbol})",
                             style = MaterialTheme.typography.titleSmall,
-                            color = AquaIceText
+                            color = c.textPrimary
                         )
                         Text(
                             text = "${net.chainFamily.name} • Chain ID ${net.chainId}${if (net.isTestnet) " • TESTNET" else ""}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = AquaTeal
+                            color = c.accentTeal
                         )
                         Text(
                             text = net.defaultRpcUrl,
                             style = MaterialTheme.typography.labelSmall,
-                            color = AquaMutedText,
+                            color = c.textMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                     if (isActive) {
-                        Icon(Icons.Filled.CheckCircle, contentDescription = "Active Network", tint = AquaMintSuccess)
+                        Icon(Icons.Filled.CheckCircle, contentDescription = "Active Network", tint = c.success)
                     } else {
                         OutlinedButton(
                             onClick = { coordinator.selectNetwork(net.id) },
                             modifier = Modifier.height(48.dp)
                         ) {
-                            Text("Select", color = AquaCyan)
+                            Text("Select", color = c.accentCyan, maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -417,14 +447,14 @@ fun WalletNetworksAndTokensSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("TOKENS ON ACTIVE NETWORK", style = MaterialTheme.typography.labelLarge, color = AquaCyan)
+                Text("TOKENS ON ACTIVE NETWORK", style = MaterialTheme.typography.labelLarge, color = c.accentCyan, modifier = Modifier.weight(1f))
                 OutlinedButton(
                     onClick = { showAddTokenForm = !showAddTokenForm },
                     modifier = Modifier.height(48.dp).testTag("tokens_add_custom_button")
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = null, tint = AquaCyan, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.Add, contentDescription = null, tint = c.accentCyan, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Add Token", color = AquaCyan)
+                    Text("Add Token", color = c.accentCyan, maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -432,25 +462,25 @@ fun WalletNetworksAndTokensSection(
         if (showAddTokenForm) {
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = AquaDeepSurface),
+                    colors = CardDefaults.cardColors(containerColor = c.deepSurface),
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().border(1.dp, AquaCyan.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                    modifier = Modifier.fillMaxWidth().border(1.dp, c.accentCyan.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Add Custom ERC-20 / SPL Token", style = MaterialTheme.typography.titleSmall, color = AquaIceText)
+                        Text("Add Custom ERC-20 / SPL Token", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             WalletField(tokSymbol, { tokSymbol = it }, "Symbol", "LINK", modifier = Modifier.weight(1f))
                             OutlinedTextField(
                                 value = tokDecimals,
-                                onValueChange = { if (it.all(Char::isDigit)) tokDecimals = it },
+                                onValueChange = { if (it.length <= 2 && it.all(Char::isDigit)) tokDecimals = it },
                                 label = { Text("Decimals") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = AquaCyan,
-                                    unfocusedBorderColor = AquaBorderGlow,
-                                    focusedTextColor = AquaIceText,
-                                    unfocusedTextColor = AquaIceText
+                                    focusedBorderColor = c.accentCyan,
+                                    unfocusedBorderColor = c.borderGlow,
+                                    focusedTextColor = c.textPrimary,
+                                    unfocusedTextColor = c.textPrimary
                                 ),
                                 modifier = Modifier.weight(1f)
                             )
@@ -461,10 +491,15 @@ fun WalletNetworksAndTokensSection(
                             onClick = {
                                 val dec = tokDecimals.toIntOrNull() ?: 18
                                 coordinator.addCustomToken(activeNetworkId, tokSymbol, tokName, tokContract, dec)
+                                tokSymbol = ""
+                                tokName = ""
+                                tokContract = ""
+                                tokDecimals = "18"
                                 showAddTokenForm = false
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = AquaCyan, contentColor = AquaAbyss),
-                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                            enabled = canSaveToken,
+                            colors = ButtonDefaults.buttonColors(containerColor = c.accentCyan, contentColor = c.onAccent),
+                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("tokens_save_custom_button")
                         ) {
                             Text("Save Token", fontWeight = FontWeight.Bold)
                         }
@@ -475,15 +510,15 @@ fun WalletNetworksAndTokensSection(
 
         items(tokens, key = { it.id }) { tok ->
             Surface(
-                color = AquaDeepSurface,
+                color = c.deepSurface,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
-                    Text("${tok.symbol} — ${tok.name} (${tok.decimals} decimals)", color = AquaIceText, style = MaterialTheme.typography.titleSmall)
+                    Text("${tok.symbol} — ${tok.name} (${tok.decimals} decimals)", color = c.textPrimary, style = MaterialTheme.typography.titleSmall)
                     Text(
                         text = if (tok.isNative) "Native Gas Asset" else "Contract/Mint: ${tok.contractOrMintAddress}",
-                        color = AquaMutedText,
+                        color = c.textMuted,
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

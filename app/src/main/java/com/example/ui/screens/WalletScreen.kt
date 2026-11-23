@@ -80,6 +80,8 @@ private val WALLET_SECTIONS = listOf(
 fun WalletScreen(viewModel: AquaMainViewModel) {
     val coordinator = viewModel.walletCoordinator
     val userSettings by viewModel.settings.collectAsStateWithLifecycle()
+    val initialized by coordinator.initialized.collectAsStateWithLifecycle()
+    val initError by coordinator.initError.collectAsStateWithLifecycle()
     val wallets by coordinator.wallets.collectAsStateWithLifecycle()
     val accounts by coordinator.accounts.collectAsStateWithLifecycle()
     val securitySettings by coordinator.securitySettings.collectAsStateWithLifecycle()
@@ -109,7 +111,7 @@ fun WalletScreen(viewModel: AquaMainViewModel) {
     val activeWallet = wallets.firstOrNull { it.walletId == securitySettings.activeWalletId } ?: wallets.firstOrNull()
     val activeAccount = accounts.firstOrNull { it.accountIndex == securitySettings.activeAccountIndex } ?: accounts.firstOrNull()
 
-    var activeSection by rememberSaveable { mutableIntStateOf(0) } // 0..6
+    var activeSection by rememberSaveable { mutableIntStateOf(0) } // 0..7
     var showAddWalletModal by remember { mutableStateOf(false) }
     var showQrScanner by remember { mutableStateOf(false) }
     var walletMenuExpanded by remember { mutableStateOf(false) }
@@ -135,7 +137,9 @@ fun WalletScreen(viewModel: AquaMainViewModel) {
 
     LaunchedEffect(sendNetworkId) {
         if (sendNetworkId.isNotBlank()) {
-            val loaded = coordinator.engine.getTokensForNetwork(sendNetworkId)
+            val loaded = runCatching {
+                coordinator.engine.getTokensForNetwork(sendNetworkId)
+            }.getOrDefault(emptyList())
             sendTokensList = loaded
             if (loaded.none { it.id == sendTokenId }) {
                 sendTokenId = loaded.firstOrNull()?.id.orEmpty()
@@ -143,13 +147,19 @@ fun WalletScreen(viewModel: AquaMainViewModel) {
         }
     }
 
-    if (showAddWalletModal) {
+    if (showQrScanner) {
+        BackHandler { showQrScanner = false }
+    } else if (showAddWalletModal) {
         BackHandler { showAddWalletModal = false }
     } else if (activeSection != 0) {
         BackHandler { activeSection = 0 }
     }
 
-    SecureWalletWindowEffect(enabled = true)
+    // Scope FLAG_SECURE to screens/dialogs displaying recovery mnemonics or backup secrets so
+    // normal wallet balances and navigation do not black out on streaming emulators/displays.
+    SecureWalletWindowEffect(
+        enabled = !revealedMnemonic.isNullOrBlank() || !exportedBackupJson.isNullOrBlank()
+    )
 
     val c = AquaTheme.colors
     AquaBackdropBox(
@@ -178,307 +188,421 @@ fun WalletScreen(viewModel: AquaMainViewModel) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Filled.AccountBalanceWallet, contentDescription = null, tint = c.accentCyan)
-                    Spacer(Modifier.width(8.dp))
-                    Column {
-                        Text(
-                            text = "AQUA CRYPTO WALLET",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = c.textPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (activeWallet != null && activeAccount != null) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.clickable { walletMenuExpanded = true }
-                                    ) {
-                                        Text(
-                                            text = activeWallet.label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = c.accentCyan
-                                        )
-                                        Icon(Icons.Filled.ArrowDropDown, contentDescription = "Switch wallet", tint = c.accentCyan, modifier = Modifier.size(18.dp))
-                                    }
-                                    DropdownMenu(
-                                        expanded = walletMenuExpanded,
-                                        onDismissRequest = { walletMenuExpanded = false }
-                                    ) {
-                                        wallets.forEach { w ->
-                                            DropdownMenuItem(
-                                                text = { Text("${w.label}${if (w.isWatchOnly) " (Watch)" else ""}") },
-                                                onClick = {
-                                                    coordinator.selectWallet(w.walletId)
-                                                    walletMenuExpanded = false
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.AccountBalanceWallet, contentDescription = null, tint = c.accentCyan)
+                            Spacer(Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "AQUA CRYPTO WALLET",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = c.textPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (activeWallet != null && activeAccount != null) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.clickable { walletMenuExpanded = true }
+                                            ) {
+                                                Text(
+                                                    text = activeWallet.label,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = c.accentCyan
+                                                )
+                                                Icon(Icons.Filled.ArrowDropDown, contentDescription = "Switch wallet", tint = c.accentCyan, modifier = Modifier.size(18.dp))
+                                            }
+                                            DropdownMenu(
+                                                expanded = walletMenuExpanded,
+                                                onDismissRequest = { walletMenuExpanded = false }
+                                            ) {
+                                                wallets.forEach { w ->
+                                                    DropdownMenuItem(
+                                                        text = { Text("${w.label}${if (w.isWatchOnly) " (Watch)" else ""}") },
+                                                        onClick = {
+                                                            coordinator.selectWallet(w.walletId)
+                                                            walletMenuExpanded = false
+                                                        }
+                                                    )
                                                 }
-                                            )
+                                            }
+                                        }
+                                        Text(" • ", color = c.textMuted, style = MaterialTheme.typography.labelMedium)
+                                        Box {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.clickable { accountMenuExpanded = true }
+                                            ) {
+                                                Text(
+                                                    text = activeAccount.label,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = c.accentTeal
+                                                )
+                                                Icon(Icons.Filled.ArrowDropDown, contentDescription = "Switch account", tint = c.accentTeal, modifier = Modifier.size(18.dp))
+                                            }
+                                            DropdownMenu(
+                                                expanded = accountMenuExpanded,
+                                                onDismissRequest = { accountMenuExpanded = false }
+                                            ) {
+                                                accounts.forEach { acc ->
+                                                    DropdownMenuItem(
+                                                        text = { Text("${acc.label} (#${acc.accountIndex})") },
+                                                        onClick = {
+                                                            coordinator.selectAccount(acc.accountIndex)
+                                                            accountMenuExpanded = false
+                                                        }
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
+                                } else {
+                                    Text(
+                                        text = "Native Self-Custodial Multi-Chain Engine",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = c.textMuted
+                                    )
                                 }
-                                Text(" • ", color = c.textMuted, style = MaterialTheme.typography.labelMedium)
-                                Box {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.clickable { accountMenuExpanded = true }
+                            }
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (securitySettings.emergencyLocked) {
+                                Icon(
+                                    Icons.Filled.Warning,
+                                    contentDescription = "Emergency Lock Active",
+                                    tint = c.error,
+                                    modifier = Modifier.padding(end = 6.dp)
+                                )
+                            }
+                            if (activeWallet != null) {
+                                IconButton(
+                                    onClick = { showAddWalletModal = true },
+                                    modifier = Modifier.size(48.dp).testTag("wallet_add_new_button")
+                                ) {
+                                    Icon(Icons.Filled.Add, contentDescription = "Add or import wallet", tint = c.accentCyan)
+                                }
+                                if (securitySettings.hasPin || securitySettings.biometricEnabled) {
+                                    IconButton(
+                                        onClick = { coordinator.lockNow() },
+                                        modifier = Modifier.size(48.dp).testTag("wallet_lock_button")
                                     ) {
-                                        Text(
-                                            text = activeAccount.label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = c.accentTeal
-                                        )
-                                        Icon(Icons.Filled.ArrowDropDown, contentDescription = "Switch account", tint = c.accentTeal, modifier = Modifier.size(18.dp))
-                                    }
-                                    DropdownMenu(
-                                        expanded = accountMenuExpanded,
-                                        onDismissRequest = { accountMenuExpanded = false }
-                                    ) {
-                                        accounts.forEach { acc ->
-                                            DropdownMenuItem(
-                                                text = { Text("${acc.label} (#${acc.accountIndex})") },
-                                                onClick = {
-                                                    coordinator.selectAccount(acc.accountIndex)
-                                                    accountMenuExpanded = false
-                                                }
-                                            )
-                                        }
+                                        Icon(Icons.Filled.Lock, contentDescription = "Lock wallet session", tint = c.textPrimary)
                                     }
                                 }
                             }
-                        } else {
-                            Text("Native Self-Custodial Multi-Chain Engine", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
                         }
                     }
-                }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (securitySettings.emergencyLocked) {
-                        Icon(
-                            Icons.Filled.Warning,
-                            contentDescription = "Emergency Lock Active",
-                            tint = c.error,
-                            modifier = Modifier.padding(end = 6.dp)
-                        )
-                    }
-                    if (activeWallet != null) {
-                        IconButton(
-                            onClick = { showAddWalletModal = true },
-                            modifier = Modifier.size(48.dp).testTag("wallet_add_new_button")
-                        ) {
-                            Icon(Icons.Filled.Add, contentDescription = "Add or import wallet", tint = c.accentCyan)
-                        }
-                        if (securitySettings.hasPin || securitySettings.biometricEnabled) {
-                            IconButton(
-                                onClick = { coordinator.lockNow() },
-                                modifier = Modifier.size(48.dp).testTag("wallet_lock_button")
+                    when {
+                        !initialized -> {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .testTag("wallet_initializing_box"),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Filled.Lock, contentDescription = "Lock wallet session", tint = c.textPrimary)
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    androidx.compose.material3.CircularProgressIndicator(color = c.accentCyan)
+                                    Text(
+                                        text = "Initializing Aqua Vault...",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = c.textMuted
+                                    )
+                                }
+                            }
+                        }
+
+                        initError != null && wallets.isEmpty() -> {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Surface(
+                                    color = c.cardSurface,
+                                    shape = RoundedCornerShape(18.dp),
+                                    modifier = Modifier.fillMaxWidth().widthIn(max = 480.dp)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(20.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Icon(Icons.Filled.Warning, contentDescription = null, tint = c.error, modifier = Modifier.size(36.dp))
+                                        Text(
+                                            text = "Wallet Initialization Error",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = c.textPrimary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = initError.orEmpty(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = c.textMuted
+                                        )
+                                        androidx.compose.material3.Button(
+                                            onClick = { coordinator.retryInitialization() },
+                                            modifier = Modifier.testTag("wallet_init_retry_button")
+                                        ) {
+                                            Text("Retry Initialization")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        activeWallet == null -> {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                contentAlignment = Alignment.TopCenter
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .widthIn(max = 560.dp)
+                                ) {
+                                    WalletOnboardingView(coordinator = coordinator, busy = busy)
+                                }
+                            }
+                        }
+
+                        activeAccount == null -> {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Surface(
+                                    color = c.cardSurface,
+                                    shape = RoundedCornerShape(18.dp),
+                                    modifier = Modifier.fillMaxWidth().widthIn(max = 480.dp)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(20.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Icon(Icons.Filled.Warning, contentDescription = null, tint = c.amber, modifier = Modifier.size(36.dp))
+                                        Text(
+                                            text = "Account Data Unavailable for '${activeWallet.label}'",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = c.textPrimary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "No derived public accounts were found for this wallet entry. Retry loading or remove the corrupted wallet record to re-import with your recovery phrase.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = c.textMuted
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            androidx.compose.material3.OutlinedButton(
+                                                onClick = { coordinator.retryInitialization() }
+                                            ) {
+                                                Text("Reload")
+                                            }
+                                            androidx.compose.material3.Button(
+                                                onClick = { coordinator.deleteWallet(activeWallet.walletId) }
+                                            ) {
+                                                Text("Remove Wallet Entry")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        isLocked -> {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                contentAlignment = Alignment.TopCenter
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .widthIn(max = 560.dp)
+                                ) {
+                                    WalletLockGateScreen(settings = securitySettings, coordinator = coordinator)
+                                }
+                            }
+                        }
+
+                        else -> {
+                            // Horizontal Sub-Tab Bar across all Wallet modules
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(c.deepSurface.copy(alpha = 0.85f))
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = spec.horizontalPadding, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                WALLET_SECTIONS.forEachIndexed { idx, label ->
+                                    FilterChip(
+                                        selected = activeSection == idx,
+                                        onClick = { activeSection = idx },
+                                        label = { Text(label, maxLines = 1, softWrap = false) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = c.accentCyan.copy(alpha = 0.22f),
+                                            selectedLabelColor = c.accentCyan,
+                                            labelColor = c.textMuted
+                                        ),
+                                        modifier = Modifier.testTag("wallet_subtab_$idx")
+                                    )
+                                }
+                            }
+
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                when (activeSection) {
+                                    1 -> WalletSendSection(
+                                        walletMeta = activeWallet,
+                                        networks = networks,
+                                        selectedNetworkId = sendNetworkId,
+                                        tokens = sendTokensList,
+                                        selectedTokenId = sendTokenId,
+                                        toAddress = sendToAddress,
+                                        amountText = sendAmount,
+                                        onSelectNetwork = { sendNetworkId = it },
+                                        onSelectToken = { sendTokenId = it },
+                                        onToAddressChange = { sendToAddress = it },
+                                        onAmountChange = { sendAmount = it },
+                                        onOpenScanner = { showQrScanner = true },
+                                        addressBook = addressBook,
+                                        feeEstimate = feeEstimate,
+                                        riskReport = riskReport,
+                                        preparedTx = preparedTx,
+                                        securitySettings = securitySettings,
+                                        isLocked = isLocked,
+                                        busy = busy || toolsBusy,
+                                        coordinator = coordinator,
+                                        onBroadcastSuccess = {
+                                            sendToAddress = ""
+                                            sendAmount = ""
+                                            activeSection = 3
+                                        }
+                                    )
+
+                                    2 -> WalletReceiveSection(
+                                        account = activeAccount,
+                                        includeTestnets = securitySettings.testnetModeEnabled,
+                                        onCopyAddress = { label, addr -> viewModel.copyToClipboard(label, addr) },
+                                        onShareAddress = { label, addr -> viewModel.shareText(label, addr) }
+                                    )
+
+                                    3 -> WalletTransactionsSection(
+                                        transactions = transactions,
+                                        busy = busy,
+                                        coordinator = coordinator,
+                                        onRetryTx = { tx ->
+                                            sendNetworkId = tx.networkId
+                                            sendToAddress = tx.toAddress
+                                            sendAmount = tx.amountDisplay.substringBefore(" ").trim()
+                                            activeSection = 1
+                                        },
+                                        onOpenExplorer = { url ->
+                                            viewModel.navigateBrowser(url)
+                                            viewModel.openTab("browser")
+                                        }
+                                    )
+
+                                    4 -> WalletNetworksAndTokensSection(
+                                        networks = networks,
+                                        activeNetworkId = securitySettings.activeNetworkId,
+                                        testnetModeEnabled = securitySettings.testnetModeEnabled,
+                                        tokens = tokens,
+                                        coordinator = coordinator
+                                    )
+
+                                    5 -> WalletToolsAndAddressBookSection(
+                                        walletMeta = activeWallet,
+                                        networks = networks,
+                                        activeNetworkId = securitySettings.activeNetworkId,
+                                        tokens = tokens,
+                                        addressBook = addressBook,
+                                        evmTelemetry = evmTelemetry,
+                                        erc20Allowance = erc20Allowance,
+                                        signedProof = signedProof,
+                                        verificationResult = verificationResult,
+                                        securitySettings = securitySettings,
+                                        isLocked = isLocked,
+                                        busy = busy || toolsBusy,
+                                        coordinator = coordinator,
+                                        onUseContactInSend = { contact ->
+                                            networks.firstOrNull { it.chainFamily == contact.chainFamily }?.let {
+                                                sendNetworkId = it.id
+                                            }
+                                            sendToAddress = contact.address
+                                            activeSection = 1
+                                        },
+                                        onNavigateToSendPreview = {
+                                            activeSection = 1
+                                        },
+                                        onCopyText = { l, t -> viewModel.copyToClipboard(l, t) }
+                                    )
+
+                                    6 -> WalletAiAssistantSection(
+                                        settings = userSettings,
+                                        onUpdateSettings = { viewModel.updateSettings(it) },
+                                        onSendAiWalletPrompt = { prompt ->
+                                            viewModel.startNewConversation()
+                                            viewModel.sendMessage(prompt)
+                                            viewModel.openTab("home")
+                                        }
+                                    )
+
+                                    7 -> WalletSecurityRecoveryAndExtensionsSection(
+                                        walletMeta = activeWallet,
+                                        accounts = accounts,
+                                        activeAccountIndex = securitySettings.activeAccountIndex,
+                                        securitySettings = securitySettings,
+                                        revealedMnemonic = revealedMnemonic,
+                                        exportedBackupJson = exportedBackupJson,
+                                        coordinator = coordinator,
+                                        onCopyText = { l, t -> viewModel.copyToClipboard(l, t) },
+                                        onShareText = { l, t -> viewModel.shareText(l, t) }
+                                    )
+
+                                    else -> WalletDashboardAndAnalyticsSection(
+                                        walletMeta = activeWallet,
+                                        account = activeAccount,
+                                        portfolio = portfolio,
+                                        busy = busy,
+                                        displayCurrency = displayCurrency,
+                                        fiatRateFromUsd = fiatRateFromUsd,
+                                        marketChart = marketChart,
+                                        marketBusy = marketBusy,
+                                        marketError = marketError,
+                                        onSelectCurrency = { coordinator.tools.setDisplayCurrency(it) },
+                                        onLoadMarketChart = { id, sym, days -> coordinator.tools.loadMarketChart(id, sym, days) },
+                                        onRefresh = { coordinator.refreshPortfolio() },
+                                        onNavigateToSend = { netId, tokId ->
+                                            if (!netId.isNullOrBlank()) sendNetworkId = netId
+                                            if (!tokId.isNullOrBlank()) sendTokenId = tokId
+                                            activeSection = 1
+                                        },
+                                        onNavigateToReceive = { activeSection = 2 },
+                                        onOpenScanner = { showQrScanner = true },
+                                        onOpenBackupSecurity = { activeSection = 7 }
+                                    )
+                                }
                             }
                         }
                     }
-                }
-            }
-
-            when {
-                activeWallet == null || activeAccount == null -> {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.TopCenter
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .widthIn(max = 560.dp)
-                        ) {
-                            WalletOnboardingView(coordinator = coordinator, busy = busy)
-                        }
-                    }
-                }
-
-                isLocked -> {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.TopCenter
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .widthIn(max = 560.dp)
-                        ) {
-                            WalletLockGateScreen(settings = securitySettings, coordinator = coordinator)
-                        }
-                    }
-                }
-
-                else -> {
-                    // Horizontal Sub-Tab Bar across all Wallet modules
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(c.deepSurface.copy(alpha = 0.85f))
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = spec.horizontalPadding, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        WALLET_SECTIONS.forEachIndexed { idx, label ->
-                            FilterChip(
-                                selected = activeSection == idx,
-                                onClick = { activeSection = idx },
-                                label = { Text(label) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = c.accentCyan.copy(alpha = 0.22f),
-                                    selectedLabelColor = c.accentCyan,
-                                    labelColor = c.textMuted
-                                ),
-                                modifier = Modifier.testTag("wallet_subtab_$idx")
-                            )
-                        }
-                    }
-
-                    Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                        when (activeSection) {
-                            0 -> WalletDashboardAndAnalyticsSection(
-                                walletMeta = activeWallet,
-                                account = activeAccount,
-                                portfolio = portfolio,
-                                busy = busy,
-                                displayCurrency = displayCurrency,
-                                fiatRateFromUsd = fiatRateFromUsd,
-                                marketChart = marketChart,
-                                marketBusy = marketBusy,
-                                marketError = marketError,
-                                onSelectCurrency = { coordinator.tools.setDisplayCurrency(it) },
-                                onLoadMarketChart = { id, sym, days -> coordinator.tools.loadMarketChart(id, sym, days) },
-                                onRefresh = { coordinator.refreshPortfolio() },
-                                onNavigateToSend = { netId, tokId ->
-                                    if (!netId.isNullOrBlank()) sendNetworkId = netId
-                                    if (!tokId.isNullOrBlank()) sendTokenId = tokId
-                                    activeSection = 1
-                                },
-                                onNavigateToReceive = { activeSection = 2 },
-                                onOpenScanner = { showQrScanner = true },
-                                onOpenBackupSecurity = { activeSection = 7 }
-                            )
-
-                            1 -> WalletSendSection(
-                                walletMeta = activeWallet,
-                                networks = networks,
-                                selectedNetworkId = sendNetworkId,
-                                tokens = sendTokensList,
-                                selectedTokenId = sendTokenId,
-                                toAddress = sendToAddress,
-                                amountText = sendAmount,
-                                onSelectNetwork = { sendNetworkId = it },
-                                onSelectToken = { sendTokenId = it },
-                                onToAddressChange = { sendToAddress = it },
-                                onAmountChange = { sendAmount = it },
-                                onOpenScanner = { showQrScanner = true },
-                                addressBook = addressBook,
-                                feeEstimate = feeEstimate,
-                                riskReport = riskReport,
-                                preparedTx = preparedTx,
-                                securitySettings = securitySettings,
-                                isLocked = isLocked,
-                                busy = busy || toolsBusy,
-                                coordinator = coordinator,
-                                onBroadcastSuccess = {
-                                    sendToAddress = ""
-                                    sendAmount = ""
-                                    activeSection = 3
-                                }
-                            )
-
-                            2 -> WalletReceiveSection(
-                                account = activeAccount,
-                                includeTestnets = securitySettings.testnetModeEnabled,
-                                onCopyAddress = { label, addr -> viewModel.copyToClipboard(label, addr) },
-                                onShareAddress = { label, addr -> viewModel.shareText(label, addr) }
-                            )
-
-                            3 -> WalletTransactionsSection(
-                                transactions = transactions,
-                                busy = busy,
-                                coordinator = coordinator,
-                                onRetryTx = { tx ->
-                                    sendNetworkId = tx.networkId
-                                    sendToAddress = tx.toAddress
-                                    sendAmount = tx.amountDisplay.substringBefore(" ").trim()
-                                    activeSection = 1
-                                },
-                                onOpenExplorer = { url ->
-                                    viewModel.navigateBrowser(url)
-                                    viewModel.openTab("browser")
-                                }
-                            )
-
-                            4 -> WalletNetworksAndTokensSection(
-                                networks = networks,
-                                activeNetworkId = securitySettings.activeNetworkId,
-                                testnetModeEnabled = securitySettings.testnetModeEnabled,
-                                tokens = tokens,
-                                coordinator = coordinator
-                            )
-
-                            5 -> WalletToolsAndAddressBookSection(
-                                walletMeta = activeWallet,
-                                networks = networks,
-                                activeNetworkId = securitySettings.activeNetworkId,
-                                tokens = tokens,
-                                addressBook = addressBook,
-                                evmTelemetry = evmTelemetry,
-                                erc20Allowance = erc20Allowance,
-                                signedProof = signedProof,
-                                verificationResult = verificationResult,
-                                securitySettings = securitySettings,
-                                isLocked = isLocked,
-                                busy = busy || toolsBusy,
-                                coordinator = coordinator,
-                                onUseContactInSend = { contact ->
-                                    networks.firstOrNull { it.chainFamily == contact.chainFamily }?.let {
-                                        sendNetworkId = it.id
-                                    }
-                                    sendToAddress = contact.address
-                                    activeSection = 1
-                                },
-                                onNavigateToSendPreview = {
-                                    activeSection = 1
-                                },
-                                onCopyText = { l, t -> viewModel.copyToClipboard(l, t) }
-                            )
-
-                            6 -> WalletAiAssistantSection(
-                                settings = userSettings,
-                                onUpdateSettings = { viewModel.updateSettings(it) },
-                                onSendAiWalletPrompt = { prompt ->
-                                    viewModel.startNewConversation()
-                                    viewModel.sendMessage(prompt)
-                                    viewModel.openTab("home")
-                                }
-                            )
-
-                            7 -> WalletSecurityRecoveryAndExtensionsSection(
-                                walletMeta = activeWallet,
-                                accounts = accounts,
-                                activeAccountIndex = securitySettings.activeAccountIndex,
-                                securitySettings = securitySettings,
-                                revealedMnemonic = revealedMnemonic,
-                                exportedBackupJson = exportedBackupJson,
-                                coordinator = coordinator,
-                                onCopyText = { l, t -> viewModel.copyToClipboard(l, t) },
-                                onShareText = { l, t -> viewModel.shareText(l, t) }
-                            )
-                        }
-                    }
-                }
-            }
                 }
             }
         }

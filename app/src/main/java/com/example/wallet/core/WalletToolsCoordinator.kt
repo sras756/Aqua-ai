@@ -1,10 +1,13 @@
 package com.example.wallet.core
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Modular coordinator delegate for Aqua Wallet's advanced multi-chain tools:
@@ -61,7 +64,9 @@ class WalletToolsCoordinator(
 
     init {
         scope.launch {
-            engine.utilities.observeAddressBook().collect { _addressBook.value = it }
+            engine.utilities.observeAddressBook()
+                .catch { emit(emptyList()) }
+                .collect { _addressBook.value = it }
         }
         val initialCurrency = _displayCurrency.value
         if (initialCurrency != DisplayFiatCurrency.USD) {
@@ -101,7 +106,9 @@ class WalletToolsCoordinator(
 
     fun saveAddressBookContact(label: String, chainFamily: ChainFamily, address: String, note: String) {
         scope.launch {
-            engine.utilities.saveContact(label, chainFamily, address, note)
+            withContext(Dispatchers.IO) {
+                engine.utilities.saveContact(label, chainFamily, address, note)
+            }
                 .onSuccess { onBanner("Saved '${it.label}' (${it.chainFamily.name}) to Address Book.") }
                 .onFailure { onBanner(it.localizedMessage ?: "Invalid contact details.") }
         }
@@ -109,8 +116,13 @@ class WalletToolsCoordinator(
 
     fun deleteAddressBookContact(entryId: String) {
         scope.launch {
-            engine.utilities.deleteContact(entryId)
-            onBanner("Removed contact from Address Book.")
+            runCatching {
+                withContext(Dispatchers.IO) { engine.utilities.deleteContact(entryId) }
+            }.onSuccess {
+                onBanner("Removed contact from Address Book.")
+            }.onFailure { err ->
+                onBanner(err.localizedMessage ?: "Failed to remove contact.")
+            }
         }
     }
 
@@ -131,12 +143,14 @@ class WalletToolsCoordinator(
         val acc = activeAccountInfo() ?: return
         scope.launch {
             _toolsBusy.value = true
-            val nets = engine.getAvailableNetworks(includeTestnets = true)
-            val net = nets.firstOrNull { it.id == networkId }
-                ?: activeNetworkConfig().takeIf { it.chainFamily == ChainFamily.EVM }
-                ?: nets.first { it.chainFamily == ChainFamily.EVM }
-            engine.utilities.fetchEvmTelemetry(acc.evmAddress, net)
-                .onSuccess { _evmTelemetry.value = it }
+            runCatching {
+                val nets = withContext(Dispatchers.IO) { engine.getAvailableNetworks(includeTestnets = true) }
+                val net = nets.firstOrNull { it.id == networkId }
+                    ?: activeNetworkConfig().takeIf { it.chainFamily == ChainFamily.EVM }
+                    ?: nets.firstOrNull { it.chainFamily == ChainFamily.EVM }
+                    ?: throw IllegalStateException("No EVM network configured.")
+                engine.utilities.fetchEvmTelemetry(acc.evmAddress, net).getOrThrow()
+            }.onSuccess { _evmTelemetry.value = it }
                 .onFailure { onBanner("Telemetry unavailable: ${it.localizedMessage}") }
             _toolsBusy.value = false
         }
@@ -146,21 +160,20 @@ class WalletToolsCoordinator(
         val acc = activeAccountInfo() ?: return
         scope.launch {
             _toolsBusy.value = true
-            val nets = engine.getAvailableNetworks(includeTestnets = true)
-            val net = nets.firstOrNull { it.id == networkId }
-                ?: return@launch
-            val tok = engine.getTokensForNetwork(net.id).firstOrNull { it.id == tokenId }
-            if (tok == null) {
-                onBanner("Select an ERC-20 token contract first.")
-                _toolsBusy.value = false
-                return@launch
+            runCatching {
+                val nets = withContext(Dispatchers.IO) { engine.getAvailableNetworks(includeTestnets = true) }
+                val net = nets.firstOrNull { it.id == networkId }
+                    ?: throw IllegalStateException("Selected network unavailable.")
+                val tok = withContext(Dispatchers.IO) { engine.getTokensForNetwork(net.id) }
+                    .firstOrNull { it.id == tokenId }
+                    ?: throw IllegalStateException("Select an ERC-20 token contract first.")
+                engine.utilities.fetchErc20Allowance(acc.evmAddress, tok, spenderAddress, net).getOrThrow()
+            }.onSuccess { res ->
+                _erc20Allowance.value = res
+                onBanner("${res.tokenSymbol} allowance: ${res.formattedAllowance}")
+            }.onFailure { err ->
+                onBanner("Allowance check failed: ${err.localizedMessage}")
             }
-            engine.utilities.fetchErc20Allowance(acc.evmAddress, tok, spenderAddress, net)
-                .onSuccess { res ->
-                    _erc20Allowance.value = res
-                    onBanner("${res.tokenSymbol} allowance: ${res.formattedAllowance}")
-                }
-                .onFailure { err -> onBanner("Allowance check failed: ${err.localizedMessage}") }
             _toolsBusy.value = false
         }
     }
@@ -175,20 +188,23 @@ class WalletToolsCoordinator(
         val acc = activeAccountInfo() ?: return
         scope.launch {
             _toolsBusy.value = true
-            val net = engine.getAvailableNetworks(includeTestnets = true).firstOrNull { it.id == networkId }
-            val tok = net?.let { engine.getTokensForNetwork(it.id).firstOrNull { t -> t.id == tokenId } }
-            if (net == null || tok == null) {
-                onBanner("Select a valid EVM network and ERC-20 token.")
-                _toolsBusy.value = false
-                return@launch
-            }
-            engine.utilities.prepareErc20RevokeApproval(meta, acc, net, tok, spenderAddress)
-                .onSuccess { prep ->
-                    setPreparedTxForSigning(prep)
-                    onBanner("Prepared approve(0) revoke for ${tok.symbol}. Review & sign to broadcast.")
-                    onPreparedReady()
+            runCatching {
+                val net = withContext(Dispatchers.IO) { engine.getAvailableNetworks(includeTestnets = true) }
+                    .firstOrNull { it.id == networkId }
+                val tok = net?.let {
+                    withContext(Dispatchers.IO) { engine.getTokensForNetwork(it.id) }.firstOrNull { t -> t.id == tokenId }
                 }
-                .onFailure { err -> onBanner(err.localizedMessage ?: "Failed to build revoke transaction.") }
+                if (net == null || tok == null) {
+                    throw IllegalStateException("Select a valid EVM network and ERC-20 token.")
+                }
+                engine.utilities.prepareErc20RevokeApproval(meta, acc, net, tok, spenderAddress).getOrThrow()
+            }.onSuccess { prep ->
+                setPreparedTxForSigning(prep)
+                onBanner("Prepared approve(0) revoke for ${prep.token.symbol}. Review & sign to broadcast.")
+                onPreparedReady()
+            }.onFailure { err ->
+                onBanner(err.localizedMessage ?: "Failed to build revoke transaction.")
+            }
             _toolsBusy.value = false
         }
     }
@@ -201,17 +217,27 @@ class WalletToolsCoordinator(
     ) {
         val meta = activeWalletMeta() ?: return
         val acc = activeAccountInfo() ?: return
-        if (!unlockVaultIfNeeded(pinAttempt, biometricVerified)) {
-            onBanner("Authenticate with PIN or Biometrics before signing message.")
-            return
-        }
-        engine.utilities.signMessageLocally(meta, acc.accountIndex, chainFamily, message)
-            .onSuccess { proof ->
-                _signedMessageProof.value = proof
-                _verificationResult.value = null
-                onBanner("Signed off-chain message (${proof.standardName}).")
+        scope.launch {
+            _toolsBusy.value = true
+            val unlocked = withContext(Dispatchers.IO) {
+                unlockVaultIfNeeded(pinAttempt, biometricVerified)
             }
-            .onFailure { err -> onBanner(err.localizedMessage ?: "Message signing failed.") }
+            if (!unlocked) {
+                _toolsBusy.value = false
+                onBanner("Authenticate with PIN or Biometrics before signing message.")
+                return@launch
+            }
+            withContext(Dispatchers.IO) {
+                engine.utilities.signMessageLocally(meta, acc.accountIndex, chainFamily, message)
+            }
+                .onSuccess { proof ->
+                    _signedMessageProof.value = proof
+                    _verificationResult.value = null
+                    onBanner("Signed off-chain message (${proof.standardName}).")
+                }
+                .onFailure { err -> onBanner(err.localizedMessage ?: "Message signing failed.") }
+            _toolsBusy.value = false
+        }
     }
 
     fun verifyMessageSignature(
@@ -220,15 +246,19 @@ class WalletToolsCoordinator(
         message: String,
         signature: String
     ) {
-        engine.utilities.verifySignedMessage(chainFamily, signerAddress, message, signature)
-            .onSuccess { valid ->
-                _verificationResult.value = valid
-                onBanner(if (valid) "Signature verified cleanly for $signerAddress." else "Signature does NOT match signer & message.")
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                engine.utilities.verifySignedMessage(chainFamily, signerAddress, message, signature)
             }
-            .onFailure { err ->
-                _verificationResult.value = false
-                onBanner(err.localizedMessage ?: "Invalid signature format.")
-            }
+                .onSuccess { valid ->
+                    _verificationResult.value = valid
+                    onBanner(if (valid) "Signature verified cleanly for $signerAddress." else "Signature does NOT match signer & message.")
+                }
+                .onFailure { err ->
+                    _verificationResult.value = false
+                    onBanner(err.localizedMessage ?: "Invalid signature format.")
+                }
+        }
     }
 
     fun clearSignedProof() {

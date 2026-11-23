@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,25 +48,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.AquaAbyss
-import com.example.ui.theme.AquaAmber
-import com.example.ui.theme.AquaAzure
-import com.example.ui.theme.AquaBorderGlow
-import com.example.ui.theme.AquaCardSurface
-import com.example.ui.theme.AquaCoralError
-import com.example.ui.theme.AquaCyan
-import com.example.ui.theme.AquaDeepSurface
-import com.example.ui.theme.AquaIceText
-import com.example.ui.theme.AquaMintSuccess
-import com.example.ui.theme.AquaMutedText
-import com.example.ui.theme.AquaTeal
 import com.example.data.model.UserSettings
+import com.example.ui.theme.AquaTheme
 import com.example.wallet.core.AquaWalletCoordinator
 import com.example.wallet.core.DefaultWalletRegistry
 import com.example.wallet.core.WalletAccountInfo
@@ -80,6 +71,7 @@ fun WalletAiAssistantSection(
     onUpdateSettings: (UserSettings) -> Unit = {},
     onSendAiWalletPrompt: (String) -> Unit
 ) {
+    val c = AquaTheme.colors
     var customPrompt by remember { mutableStateOf("") }
     val presets = listOf(
         "Show my EVM, Solana, and Bitcoin receiving addresses and active network.",
@@ -93,15 +85,16 @@ fun WalletAiAssistantSection(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(AquaAbyss),
+            .background(Color.Transparent)
+            .imePadding(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Card(
-                colors = CardDefaults.cardColors(containerColor = AquaCardSurface),
+                colors = CardDefaults.cardColors(containerColor = c.cardSurface),
                 shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth().border(1.dp, AquaCyan.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                modifier = Modifier.fillMaxWidth().border(1.dp, c.accentCyan.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -110,12 +103,12 @@ fun WalletAiAssistantSection(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = AquaCyan)
+                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = c.accentCyan)
                             Spacer(Modifier.width(8.dp))
-                            Text("Aqua AI Wallet Permissions (Zero-Key)", style = MaterialTheme.typography.titleMedium, color = AquaIceText)
+                            Text("Aqua AI Wallet Permissions (Zero-Key)", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                         }
                         Surface(
-                            color = if (settings.aiWalletAccessEnabled) AquaMintSuccess.copy(alpha = 0.18f) else AquaCoralError.copy(alpha = 0.18f),
+                            color = if (settings.aiWalletAccessEnabled) c.success.copy(alpha = 0.18f) else c.error.copy(alpha = 0.18f),
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Text(
@@ -124,7 +117,7 @@ fun WalletAiAssistantSection(
                                     settings.aiWalletTransferPrepareEnabled -> "READ + WRITE"
                                     else -> "READ ONLY"
                                 },
-                                color = if (settings.aiWalletAccessEnabled) AquaMintSuccess else AquaCoralError,
+                                color = if (settings.aiWalletAccessEnabled) c.success else c.error,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -138,8 +131,8 @@ fun WalletAiAssistantSection(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Wallet Read Permission", style = MaterialTheme.typography.bodyMedium, color = AquaIceText, fontWeight = FontWeight.SemiBold)
-                            Text("Read balances, addresses, tx status, EVM telemetry, ENS, allowances, payment URIs & charts.", style = MaterialTheme.typography.labelSmall, color = AquaMutedText)
+                            Text("Wallet Read Permission", style = MaterialTheme.typography.bodyMedium, color = c.textPrimary, fontWeight = FontWeight.SemiBold)
+                            Text("Read balances, addresses, tx status, EVM telemetry, ENS, allowances, payment URIs & charts.", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
                         }
                         Switch(
                             checked = settings.aiWalletAccessEnabled,
@@ -161,8 +154,8 @@ fun WalletAiAssistantSection(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Wallet Write Permission", style = MaterialTheme.typography.bodyMedium, color = AquaIceText, fontWeight = FontWeight.SemiBold)
-                            Text("Create wallets/accounts, add tokens/networks, switch chains, edit contacts, sign messages & prepare transfers/revokes (approval-gated).", style = MaterialTheme.typography.labelSmall, color = AquaMutedText)
+                            Text("Wallet Write Permission", style = MaterialTheme.typography.bodyMedium, color = c.textPrimary, fontWeight = FontWeight.SemiBold)
+                            Text("Create wallets/accounts, add tokens/networks, switch chains, edit contacts, sign messages & prepare transfers/revokes (approval-gated).", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
                         }
                         Switch(
                             checked = settings.aiWalletAccessEnabled && settings.aiWalletTransferPrepareEnabled,
@@ -181,7 +174,7 @@ fun WalletAiAssistantSection(
                     Text(
                         text = "Blocked by Architecture: AI can NEVER view recovery phrases, seeds, private keys, PINs, raise spending limits, unlock Emergency Lock, or broadcast unapproved transactions.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = AquaAmber
+                        color = c.amber
                     )
                 }
             }
@@ -195,10 +188,10 @@ fun WalletAiAssistantSection(
                 placeholder = { Text("e.g. Check my ETH balance, resolve vitalik.eth, or prepare 0.01 SOL transfer") },
                 minLines = 2,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = AquaCyan,
-                    unfocusedBorderColor = AquaBorderGlow,
-                    focusedTextColor = AquaIceText,
-                    unfocusedTextColor = AquaIceText
+                    focusedBorderColor = c.accentCyan,
+                    unfocusedBorderColor = c.borderGlow,
+                    focusedTextColor = c.textPrimary,
+                    unfocusedTextColor = c.textPrimary
                 ),
                 modifier = Modifier.fillMaxWidth().testTag("wallet_ai_prompt_input")
             )
@@ -212,7 +205,7 @@ fun WalletAiAssistantSection(
                     }
                 },
                 enabled = customPrompt.isNotBlank() && settings.aiWalletAccessEnabled,
-                colors = ButtonDefaults.buttonColors(containerColor = AquaCyan, contentColor = AquaAbyss),
+                colors = ButtonDefaults.buttonColors(containerColor = c.accentCyan, contentColor = c.onAccent),
                 modifier = Modifier.fillMaxWidth().height(48.dp).testTag("wallet_ai_ask_button")
             ) {
                 Text(
@@ -223,7 +216,7 @@ fun WalletAiAssistantSection(
         }
 
         item {
-            Text("QUICK INTELLIGENCE PROMPTS", style = MaterialTheme.typography.labelMedium, color = AquaCyan)
+            Text("QUICK INTELLIGENCE PROMPTS", style = MaterialTheme.typography.labelMedium, color = c.accentCyan)
         }
 
         items(presets) { preset ->
@@ -234,7 +227,7 @@ fun WalletAiAssistantSection(
             ) {
                 Text(
                     text = preset,
-                    color = if (settings.aiWalletAccessEnabled) AquaIceText else AquaMutedText,
+                    color = if (settings.aiWalletAccessEnabled) c.textPrimary else c.textMuted,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(vertical = 6.dp)
                 )
@@ -255,8 +248,9 @@ fun WalletSecurityRecoveryAndExtensionsSection(
     onCopyText: (String, String) -> Unit,
     onShareText: (String, String) -> Unit
 ) {
+    val c = AquaTheme.colors
     val context = LocalContext.current
-    val biometricSupported = remember { BiometricAuthHelper.isBiometricAvailable(context) }
+    val biometricSupported = remember(context) { BiometricAuthHelper.isBiometricAvailable(context) }
 
     var pinNewInput by remember { mutableStateOf("") }
     var pinClearInput by remember { mutableStateOf("") }
@@ -274,26 +268,28 @@ fun WalletSecurityRecoveryAndExtensionsSection(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(AquaAbyss),
+            .background(Color.Transparent)
+            .imePadding()
+            .testTag("wallet_security_lazy_column"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Multi-Account Derivation
         item {
             Card(
-                colors = CardDefaults.cardColors(containerColor = AquaCardSurface),
+                colors = CardDefaults.cardColors(containerColor = c.cardSurface),
                 shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth().border(1.dp, AquaBorderGlow, RoundedCornerShape(18.dp))
+                modifier = Modifier.fillMaxWidth().border(1.dp, c.borderGlow, RoundedCornerShape(18.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.AccountTree, contentDescription = null, tint = AquaCyan)
+                        Icon(Icons.Filled.AccountTree, contentDescription = null, tint = c.accentCyan)
                         Spacer(Modifier.width(8.dp))
-                        Text("Multi-Account HD Derivation", style = MaterialTheme.typography.titleMedium, color = AquaIceText)
+                        Text("Multi-Account HD Derivation", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                     }
                     accounts.forEach { acc ->
                         Surface(
-                            color = AquaDeepSurface,
+                            color = c.deepSurface,
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -303,14 +299,17 @@ fun WalletSecurityRecoveryAndExtensionsSection(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("${acc.label} (Index #${acc.accountIndex})", color = AquaIceText, style = MaterialTheme.typography.titleSmall)
-                                    Text("EVM: ${acc.evmAddress.take(14)}... | BTC: ${acc.bitcoinMainnetAddress.take(12)}...", color = AquaMutedText, style = MaterialTheme.typography.labelSmall)
+                                    Text("${acc.label} (Index #${acc.accountIndex})", color = c.textPrimary, style = MaterialTheme.typography.titleSmall)
+                                    Text("EVM: ${acc.evmAddress.take(14)}... | BTC: ${acc.bitcoinMainnetAddress.take(12)}...", color = c.textMuted, style = MaterialTheme.typography.labelSmall)
                                 }
                                 if (acc.accountIndex == activeAccountIndex) {
-                                    Text("Active", color = AquaMintSuccess, style = MaterialTheme.typography.labelMedium)
+                                    Text("Active", color = c.success, style = MaterialTheme.typography.labelMedium)
                                 } else {
-                                    OutlinedButton(onClick = { coordinator.selectAccount(acc.accountIndex) }) {
-                                        Text("Switch", color = AquaCyan)
+                                    OutlinedButton(
+                                        onClick = { coordinator.selectAccount(acc.accountIndex) },
+                                        modifier = Modifier.height(48.dp)
+                                    ) {
+                                        Text("Switch", color = c.accentCyan, maxLines = 1, softWrap = false)
                                     }
                                 }
                             }
@@ -324,10 +323,10 @@ fun WalletSecurityRecoveryAndExtensionsSection(
                                     coordinator.deriveNewAccount(newAccountLabel)
                                     newAccountLabel = ""
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = AquaCyan, contentColor = AquaAbyss),
+                                colors = ButtonDefaults.buttonColors(containerColor = c.accentCyan, contentColor = c.onAccent),
                                 modifier = Modifier.height(48.dp).testTag("security_derive_account_button")
                             ) {
-                                Text("Derive", fontWeight = FontWeight.Bold)
+                                Text("Derive", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -338,15 +337,15 @@ fun WalletSecurityRecoveryAndExtensionsSection(
         // Security Center: PIN, Biometric & Emergency Lock
         item {
             Card(
-                colors = CardDefaults.cardColors(containerColor = AquaCardSurface),
+                colors = CardDefaults.cardColors(containerColor = c.cardSurface),
                 shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth().border(1.dp, AquaBorderGlow, RoundedCornerShape(18.dp))
+                modifier = Modifier.fillMaxWidth().border(1.dp, c.borderGlow, RoundedCornerShape(18.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Security, contentDescription = null, tint = AquaCyan)
+                        Icon(Icons.Filled.Security, contentDescription = null, tint = c.accentCyan)
                         Spacer(Modifier.width(8.dp))
-                        Text("Security Center & Vault Locks", style = MaterialTheme.typography.titleMedium, color = AquaIceText)
+                        Text("Security Center & Vault Locks", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                     }
 
                     Row(
@@ -355,10 +354,10 @@ fun WalletSecurityRecoveryAndExtensionsSection(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Biometric Unlock & Signing", color = AquaIceText, style = MaterialTheme.typography.titleSmall)
+                            Text("Biometric Unlock & Signing", color = c.textPrimary, style = MaterialTheme.typography.titleSmall)
                             Text(
                                 if (biometricSupported) "Use device fingerprint / face authentication" else "No biometric hardware enrolled on this device",
-                                color = AquaMutedText,
+                                color = c.textMuted,
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -380,10 +379,10 @@ fun WalletSecurityRecoveryAndExtensionsSection(
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                                 singleLine = true,
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = AquaCyan,
-                                    unfocusedBorderColor = AquaBorderGlow,
-                                    focusedTextColor = AquaIceText,
-                                    unfocusedTextColor = AquaIceText
+                                    focusedBorderColor = c.accentCyan,
+                                    unfocusedBorderColor = c.borderGlow,
+                                    focusedTextColor = c.textPrimary,
+                                    unfocusedTextColor = c.textPrimary
                                 ),
                                 modifier = Modifier.weight(1f).testTag("security_set_pin_input")
                             )
@@ -393,10 +392,10 @@ fun WalletSecurityRecoveryAndExtensionsSection(
                                     pinNewInput = ""
                                 },
                                 enabled = pinNewInput.length >= 4,
-                                colors = ButtonDefaults.buttonColors(containerColor = AquaCyan, contentColor = AquaAbyss),
+                                colors = ButtonDefaults.buttonColors(containerColor = c.accentCyan, contentColor = c.onAccent),
                                 modifier = Modifier.height(48.dp).testTag("security_set_pin_button")
                             ) {
-                                Text("Set PIN", fontWeight = FontWeight.Bold)
+                                Text("Set PIN", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
                         }
                     } else {
@@ -409,10 +408,10 @@ fun WalletSecurityRecoveryAndExtensionsSection(
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                                 singleLine = true,
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = AquaAmber,
-                                    unfocusedBorderColor = AquaBorderGlow,
-                                    focusedTextColor = AquaIceText,
-                                    unfocusedTextColor = AquaIceText
+                                    focusedBorderColor = c.amber,
+                                    unfocusedBorderColor = c.borderGlow,
+                                    focusedTextColor = c.textPrimary,
+                                    unfocusedTextColor = c.textPrimary
                                 ),
                                 modifier = Modifier.weight(1f)
                             )
@@ -424,7 +423,7 @@ fun WalletSecurityRecoveryAndExtensionsSection(
                                 enabled = pinClearInput.length >= 4,
                                 modifier = Modifier.height(48.dp)
                             ) {
-                                Text("Remove PIN", color = AquaAmber)
+                                Text("Remove PIN", color = c.amber, maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -434,18 +433,18 @@ fun WalletSecurityRecoveryAndExtensionsSection(
                             onClick = { coordinator.lockNow() },
                             modifier = Modifier.weight(1f).height(48.dp).testTag("security_lock_now_button")
                         ) {
-                            Icon(Icons.Filled.Lock, contentDescription = null, tint = AquaCyan, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Filled.Lock, contentDescription = null, tint = c.accentCyan, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Lock Session", color = AquaCyan)
+                            Text("Lock Session", color = c.accentCyan, maxLines = 1, softWrap = false)
                         }
                         Button(
                             onClick = { coordinator.triggerEmergencyLock() },
-                            colors = ButtonDefaults.buttonColors(containerColor = AquaCoralError, contentColor = AquaAbyss),
+                            colors = ButtonDefaults.buttonColors(containerColor = c.error, contentColor = c.onAccent),
                             modifier = Modifier.weight(1.2f).height(48.dp).testTag("security_emergency_lock_button")
                         ) {
                             Icon(Icons.Filled.Warning, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Emergency Lock", fontWeight = FontWeight.Bold)
+                            Text("Emergency Lock", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -455,20 +454,34 @@ fun WalletSecurityRecoveryAndExtensionsSection(
         // Spending Limits
         item {
             Card(
-                colors = CardDefaults.cardColors(containerColor = AquaCardSurface),
+                colors = CardDefaults.cardColors(containerColor = c.cardSurface),
                 shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth().border(1.dp, AquaBorderGlow, RoundedCornerShape(18.dp))
+                modifier = Modifier.fillMaxWidth().border(1.dp, c.borderGlow, RoundedCornerShape(18.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Transaction & Daily Spending Limits", style = MaterialTheme.typography.titleMedium, color = AquaIceText)
+                    Text("Transaction & Daily Spending Limits", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                     Text(
                         text = "Spent today: $${"%.2f".format(Locale.US, securitySettings.spentTodayUsd)} / $${"%.2f".format(Locale.US, securitySettings.dailyLimitUsd)}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = AquaTeal
+                        color = c.accentTeal
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        WalletField(perTxLimitInput, { if (it.all(Char::isDigit)) perTxLimitInput = it }, "Per-Tx USD", "500", modifier = Modifier.weight(1f))
-                        WalletField(dailyLimitInput, { if (it.all(Char::isDigit)) dailyLimitInput = it }, "Daily USD", "1000", modifier = Modifier.weight(1f))
+                        WalletField(
+                            value = perTxLimitInput,
+                            onValueChange = { if (it.all(Char::isDigit)) perTxLimitInput = it },
+                            label = "Per-Tx USD",
+                            placeholder = "500",
+                            modifier = Modifier.weight(1f),
+                            keyboardType = KeyboardType.Number
+                        )
+                        WalletField(
+                            value = dailyLimitInput,
+                            onValueChange = { if (it.all(Char::isDigit)) dailyLimitInput = it },
+                            label = "Daily USD",
+                            placeholder = "1000",
+                            modifier = Modifier.weight(1f),
+                            keyboardType = KeyboardType.Number
+                        )
                     }
                     Button(
                         onClick = {
@@ -476,10 +489,10 @@ fun WalletSecurityRecoveryAndExtensionsSection(
                             val daily = dailyLimitInput.toDoubleOrNull() ?: 1000.0
                             coordinator.updateSpendingLimits(daily, perTx)
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = AquaAzure, contentColor = AquaIceText),
+                        colors = ButtonDefaults.buttonColors(containerColor = c.accentAzure, contentColor = c.onAccent),
                         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("security_save_limits_button")
                     ) {
-                        Text("Save Spending Limits")
+                        Text("Save Spending Limits", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -489,27 +502,27 @@ fun WalletSecurityRecoveryAndExtensionsSection(
         if (!walletMeta.isWatchOnly) {
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = AquaCardSurface),
+                    colors = CardDefaults.cardColors(containerColor = c.cardSurface),
                     shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth().border(1.dp, AquaAmber.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                    modifier = Modifier.fillMaxWidth().border(1.dp, c.amber.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Backup, contentDescription = null, tint = AquaAmber)
+                            Icon(Icons.Filled.Backup, contentDescription = null, tint = c.amber)
                             Spacer(Modifier.width(8.dp))
-                            Text("Recovery Phrase & Portable Backup", style = MaterialTheme.typography.titleMedium, color = AquaIceText)
+                            Text("Recovery Phrase & Portable Backup", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                         }
                         Text(
                             text = "Never share your BIP-39 phrase. Portable backups use PBKDF2-HMAC-SHA256 (120k rounds) + AES-256-GCM independent of Firebase.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = AquaMutedText
+                            color = c.textMuted
                         )
 
                         Button(
                             onClick = {
                                 if (revealedMnemonic == null) coordinator.revealMnemonic() else coordinator.clearRevealedMnemonic()
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = AquaAmber, contentColor = AquaAbyss),
+                            colors = ButtonDefaults.buttonColors(containerColor = c.amber, contentColor = c.onAccent),
                             modifier = Modifier.fillMaxWidth().height(48.dp).testTag("backup_reveal_mnemonic_button")
                         ) {
                             Icon(
@@ -523,20 +536,20 @@ fun WalletSecurityRecoveryAndExtensionsSection(
 
                         if (!revealedMnemonic.isNullOrBlank()) {
                             Surface(
-                                color = AquaDeepSurface,
+                                color = c.deepSurface,
                                 shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth().border(1.dp, AquaAmber, RoundedCornerShape(12.dp))
+                                modifier = Modifier.fillMaxWidth().border(1.dp, c.amber, RoundedCornerShape(12.dp))
                             ) {
                                 Text(
                                     text = revealedMnemonic,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = AquaIceText,
+                                    color = c.textPrimary,
                                     modifier = Modifier.padding(12.dp).testTag("backup_mnemonic_text")
                                 )
                             }
 
                             if (!walletMeta.backupVerified) {
-                                Text("Confirm Word #1 & Word #3 to mark backup verified:", color = AquaCyan, style = MaterialTheme.typography.labelMedium)
+                                Text("Confirm Word #1 & Word #3 to mark backup verified:", color = c.accentCyan, style = MaterialTheme.typography.labelMedium)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     WalletField(verifyWord1, { verifyWord1 = it }, "Word #1", "first word", modifier = Modifier.weight(1f))
                                     WalletField(verifyWord3, { verifyWord3 = it }, "Word #3", "third word", modifier = Modifier.weight(1f))
@@ -547,7 +560,7 @@ fun WalletSecurityRecoveryAndExtensionsSection(
                                     },
                                     modifier = Modifier.fillMaxWidth().height(48.dp).testTag("backup_verify_words_button")
                                 ) {
-                                    Text("Verify Recovery Backup", color = AquaMintSuccess)
+                                    Text("Verify Recovery Backup", color = c.success)
                                 }
                             }
                         }
@@ -560,19 +573,19 @@ fun WalletSecurityRecoveryAndExtensionsSection(
                             enabled = backupPassword.length >= 8,
                             modifier = Modifier.fillMaxWidth().height(48.dp).testTag("backup_export_encrypted_button")
                         ) {
-                            Text("Generate Encrypted JSON Backup", color = AquaCyan)
+                            Text("Generate Encrypted JSON Backup", color = c.accentCyan)
                         }
 
                         if (!exportedBackupJson.isNullOrBlank()) {
                             Surface(
-                                color = AquaDeepSurface,
+                                color = c.deepSurface,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
                                     text = exportedBackupJson,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = AquaIceText,
+                                    color = c.textPrimary,
                                     modifier = Modifier.padding(10.dp)
                                 )
                             }
@@ -581,13 +594,13 @@ fun WalletSecurityRecoveryAndExtensionsSection(
                                     onClick = { onCopyText("Aqua Encrypted Backup", exportedBackupJson) },
                                     modifier = Modifier.weight(1f).height(48.dp)
                                 ) {
-                                    Text("Copy JSON", color = AquaCyan)
+                                    Text("Copy JSON", color = c.accentCyan, maxLines = 1, softWrap = false)
                                 }
                                 OutlinedButton(
                                     onClick = { onShareText("Aqua Encrypted Wallet Backup", exportedBackupJson) },
                                     modifier = Modifier.weight(1f).height(48.dp)
                                 ) {
-                                    Text("Share", color = AquaCyan)
+                                    Text("Share", color = c.accentCyan, maxLines = 1, softWrap = false)
                                 }
                             }
                         }
@@ -599,17 +612,17 @@ fun WalletSecurityRecoveryAndExtensionsSection(
         // Guarded Architectural Extension Points
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Extension, contentDescription = null, tint = AquaTeal)
+                Icon(Icons.Filled.Extension, contentDescription = null, tint = c.accentTeal)
                 Spacer(Modifier.width(8.dp))
-                Text("MODULAR EXTENSION BOUNDARIES", style = MaterialTheme.typography.labelLarge, color = AquaTeal)
+                Text("MODULAR EXTENSION BOUNDARIES", style = MaterialTheme.typography.labelLarge, color = c.accentTeal)
             }
         }
 
         items(DefaultWalletRegistry.extensionPoints, key = { it.id }) { ext ->
             Card(
-                colors = CardDefaults.cardColors(containerColor = AquaDeepSurface),
+                colors = CardDefaults.cardColors(containerColor = c.deepSurface),
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().border(1.dp, AquaBorderGlow, RoundedCornerShape(14.dp))
+                modifier = Modifier.fillMaxWidth().border(1.dp, c.borderGlow, RoundedCornerShape(14.dp))
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
@@ -617,18 +630,18 @@ fun WalletSecurityRecoveryAndExtensionsSection(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(ext.title, color = AquaIceText, style = MaterialTheme.typography.titleSmall)
-                        Surface(color = AquaCardSurface, shape = RoundedCornerShape(6.dp)) {
+                        Text(ext.title, color = c.textPrimary, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        Surface(color = c.cardSurface, shape = RoundedCornerShape(6.dp)) {
                             Text(
                                 text = ext.statusLabel,
-                                color = AquaAmber,
+                                color = c.amber,
                                 style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
                     }
-                    Text(ext.description, color = AquaMutedText, style = MaterialTheme.typography.bodySmall)
-                    Text("Security Gate: ${ext.securityRequirement}", color = AquaCyan, style = MaterialTheme.typography.labelSmall)
+                    Text(ext.description, color = c.textMuted, style = MaterialTheme.typography.bodySmall)
+                    Text("Security Gate: ${ext.securityRequirement}", color = c.accentCyan, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -638,9 +651,9 @@ fun WalletSecurityRecoveryAndExtensionsSection(
                 onClick = { coordinator.deleteWallet(walletMeta.walletId) },
                 modifier = Modifier.fillMaxWidth().height(48.dp).testTag("security_delete_wallet_button")
             ) {
-                Icon(Icons.Filled.DeleteForever, contentDescription = null, tint = AquaCoralError, modifier = Modifier.size(18.dp))
+                Icon(Icons.Filled.DeleteForever, contentDescription = null, tint = c.error, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Remove '${walletMeta.label}' from Device", color = AquaCoralError)
+                Text("Remove '${walletMeta.label}' from Device", color = c.error)
             }
         }
     }

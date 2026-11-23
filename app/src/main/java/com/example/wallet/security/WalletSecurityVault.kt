@@ -240,10 +240,12 @@ class WalletSecurityVault(context: Context) {
     fun exportPasswordEncryptedBackup(walletId: String, backupPassword: String): Result<String> = runCatching {
         require(backupPassword.length >= 8) { "Backup encryption password must be at least 8 characters." }
         val phrase = revealMnemonicForBackup(walletId).getOrThrow()
-        val enc = prefs.getString(secretKeyFor(walletId), null)!!
+        val enc = prefs.getString(secretKeyFor(walletId), null)
+            ?: throw IllegalStateException("Encrypted wallet secret missing.")
         val json = JSONObject(decryptWithMasterKey(enc))
         val passphrase = json.optString("passphrase", "")
-        val meta = getAllWallets().first { it.walletId == walletId }
+        val meta = getAllWallets().firstOrNull { it.walletId == walletId }
+            ?: throw IllegalStateException("Wallet metadata not found.")
 
         val salt = ByteArray(16).also { CryptoPrimitives.secureRandom.nextBytes(it) }
         val derivedKey = pbkdf2(backupPassword.toCharArray(), salt, 120_000, 256)

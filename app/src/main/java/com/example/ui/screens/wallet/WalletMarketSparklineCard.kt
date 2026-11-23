@@ -34,7 +34,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,15 +47,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.AquaAbyss
-import com.example.ui.theme.AquaBorderGlow
-import com.example.ui.theme.AquaCoralError
-import com.example.ui.theme.AquaCyan
-import com.example.ui.theme.AquaDeepSurface
-import com.example.ui.theme.AquaIceText
-import com.example.ui.theme.AquaMintSuccess
-import com.example.ui.theme.AquaMutedText
-import com.example.ui.theme.AquaTeal
+import com.example.ui.theme.AquaTheme
 import com.example.wallet.core.DisplayFiatCurrency
 import com.example.wallet.core.MarketSparklineData
 import java.util.Locale
@@ -84,6 +75,7 @@ fun WalletMarketSparklineCard(
     fiatRateFromUsd: Double,
     onLoadChart: (coingeckoId: String, symbol: String, days: Int) -> Unit
 ) {
+    val c = AquaTheme.colors
     var selectedCoinIdx by remember { mutableIntStateOf(1) } // Default ETH
     var selectedDays by remember { mutableIntStateOf(7) }
 
@@ -94,11 +86,11 @@ fun WalletMarketSparklineCard(
     }
 
     Card(
-        colors = CardDefaults.cardColors(containerColor = AquaDeepSurface),
+        colors = CardDefaults.cardColors(containerColor = c.deepSurface),
         shape = RoundedCornerShape(18.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AquaBorderGlow, RoundedCornerShape(18.dp))
+            .border(1.dp, c.borderGlow, RoundedCornerShape(18.dp))
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -109,10 +101,10 @@ fun WalletMarketSparklineCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.AutoMirrored.Filled.ShowChart, contentDescription = null, tint = AquaCyan)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.AutoMirrored.Filled.ShowChart, contentDescription = null, tint = c.accentCyan)
                     Spacer(Modifier.width(8.dp))
-                    Text("Live Market & Sparklines", style = MaterialTheme.typography.titleMedium, color = AquaIceText)
+                    Text("Live Market & Sparklines", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                 }
                 IconButton(
                     onClick = { onLoadChart(coinId, coinSymbol, selectedDays) },
@@ -120,9 +112,9 @@ fun WalletMarketSparklineCard(
                     modifier = Modifier.size(48.dp).testTag("market_chart_refresh_button")
                 ) {
                     if (busy) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = AquaCyan)
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = c.accentCyan)
                     } else {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh market chart", tint = AquaCyan)
+                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh market chart", tint = c.accentCyan)
                     }
                 }
             }
@@ -135,23 +127,26 @@ fun WalletMarketSparklineCard(
                     FilterChip(
                         selected = selectedCoinIdx == idx,
                         onClick = { selectedCoinIdx = idx },
-                        label = { Text(sym) },
+                        label = { Text(sym, maxLines = 1, softWrap = false) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = AquaCyan.copy(alpha = 0.22f),
-                            selectedLabelColor = AquaCyan,
-                            labelColor = AquaMutedText
+                            selectedContainerColor = c.accentCyan.copy(alpha = 0.22f),
+                            selectedLabelColor = c.accentCyan,
+                            labelColor = c.textMuted
                         ),
                         modifier = Modifier.testTag("market_coin_chip_$sym")
                     )
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 TIMEFRAMES.forEach { (days, label) ->
                     FilterChip(
                         selected = selectedDays == days,
                         onClick = { selectedDays = days },
-                        label = { Text(label) },
+                        label = { Text(label, maxLines = 1, softWrap = false) },
                         modifier = Modifier.testTag("market_days_chip_$label")
                     )
                 }
@@ -160,7 +155,7 @@ fun WalletMarketSparklineCard(
             when {
                 chartData != null && chartData.coingeckoId == coinId && chartData.points.size >= 2 -> {
                     val positive = chartData.periodChangePct >= 0.0
-                    val lineColor = if (positive) AquaMintSuccess else AquaCoralError
+                    val lineColor = if (positive) c.success else c.error
                     val priceConv = chartData.currentPriceUsd * fiatRateFromUsd
                     val highConv = chartData.highUsd * fiatRateFromUsd
                     val lowConv = chartData.lowUsd * fiatRateFromUsd
@@ -174,12 +169,12 @@ fun WalletMarketSparklineCard(
                             Text(
                                 text = "${chartData.symbol} (${displayCurrency.code})",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = AquaMutedText
+                                color = c.textMuted
                             )
                             Text(
                                 text = "${displayCurrency.symbol}${"%,.2f".format(Locale.US, priceConv)}",
                                 style = MaterialTheme.typography.titleLarge,
-                                color = AquaIceText,
+                                color = c.textPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -200,7 +195,7 @@ fun WalletMarketSparklineCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(130.dp)
-                            .background(AquaAbyss.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                            .background(c.canvas.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
                             .padding(horizontal = 8.dp, vertical = 10.dp)
                     ) {
                         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -252,12 +247,12 @@ fun WalletMarketSparklineCard(
                         Text(
                             text = "Low: ${displayCurrency.symbol}${"%,.2f".format(Locale.US, lowConv)}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = AquaMutedText
+                            color = c.textMuted
                         )
                         Text(
                             text = "High: ${displayCurrency.symbol}${"%,.2f".format(Locale.US, highConv)}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = AquaTeal
+                            color = c.accentTeal
                         )
                     }
                 }
@@ -266,7 +261,7 @@ fun WalletMarketSparklineCard(
                     Text(
                         text = "Live market series unavailable: $errorText",
                         style = MaterialTheme.typography.bodySmall,
-                        color = AquaMutedText
+                        color = c.textMuted
                     )
                 }
 
@@ -274,7 +269,7 @@ fun WalletMarketSparklineCard(
                     Text(
                         text = if (busy) "Loading live $coinSymbol market chart from CoinGecko..." else "Tap refresh to load live CoinGecko price series.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = AquaMutedText
+                        color = c.textMuted
                     )
                 }
             }

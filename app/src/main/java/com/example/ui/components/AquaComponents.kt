@@ -100,6 +100,7 @@ import com.example.ui.theme.AquaTheme
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.wallet.core.WalletSecuritySettings
 import com.example.wallet.security.BiometricAuthHelper
+import com.example.wallet.security.WalletScreenSecurityHelper.findFragmentActivity
 import org.json.JSONArray
 import kotlin.math.cos
 import kotlin.math.sin
@@ -1044,7 +1045,7 @@ fun AuthorizationModal(
 ) {
     val c = AquaTheme.colors
     val context = LocalContext.current
-    val activity = context as? FragmentActivity
+    val activity = remember(context) { context.findFragmentActivity() }
     var pinInput by remember(pending.id) { mutableStateOf("") }
     var unlockError by remember(pending.id) { mutableStateOf<String?>(null) }
 

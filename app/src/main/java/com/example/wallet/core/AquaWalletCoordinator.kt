@@ -3,13 +3,16 @@ package com.example.wallet.core
 import com.example.data.model.WalletConfig
 import com.example.data.repository.AquaFirestoreRepository
 import com.example.wallet.ai.AquaAiWalletBridge
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Coordinates native multi-chain wallet state, RPC/blockchain refreshes,
@@ -33,6 +36,12 @@ class AquaWalletCoordinator(
         onBanner = onBanner
     )
 
+    private val _initialized = MutableStateFlow(false)
+    val initialized: StateFlow<Boolean> = _initialized.asStateFlow()
+
+    private val _initError = MutableStateFlow<String?>(null)
+    val initError: StateFlow<String?> = _initError.asStateFlow()
+
     private val _wallets = MutableStateFlow<List<WalletMetadata>>(emptyList())
     val wallets: StateFlow<List<WalletMetadata>> = _wallets.asStateFlow()
 
@@ -45,7 +54,7 @@ class AquaWalletCoordinator(
     private val _isLocked = MutableStateFlow(engine.vault.isWalletLocked())
     val isLocked: StateFlow<Boolean> = _isLocked.asStateFlow()
 
-    private val _availableNetworks = MutableStateFlow<List<NetworkConfig>>(emptyList())
+    private val _availableNetworks = MutableStateFlow<List<NetworkConfig>>(DefaultWalletRegistry.networks.filter { !it.isTestnet })
     val availableNetworks: StateFlow<List<NetworkConfig>> = _availableNetworks.asStateFlow()
 
     private val _tokensForActiveNetwork = MutableStateFlow<List<TokenDefinition>>(emptyList())
@@ -101,24 +110,64 @@ class AquaWalletCoordinator(
             ?: DefaultWalletRegistry.networks.first()
     }
 
-    suspend fun reloadAll() {
-        val sec = engine.vault.getSecuritySettings()
-        val allWallets = engine.vault.getAllWallets()
-        val resolvedWallet = allWallets.firstOrNull { it.walletId == sec.activeWalletId } ?: allWallets.firstOrNull()
-        val accs = resolvedWallet?.let { engine.vault.getAccountsForWallet(it.walletId) }.orEmpty()
-        val nets = engine.getAvailableNetworks(sec.testnetModeEnabled)
-        val activeNet = nets.firstOrNull { it.id == sec.activeNetworkId } ?: nets.firstOrNull()
-        val tokens = activeNet?.let { engine.getTokensForNetwork(it.id) }.orEmpty()
-
-        _securitySettings.value = sec
-        _isLocked.value = engine.vault.isWalletLocked()
-        _wallets.value = allWallets
-        _accounts.value = accs
-        _availableNetworks.value = nets
-        _tokensForActiveNetwork.value = tokens
-
-        observeTransactionsFor(resolvedWallet?.walletId)
+    fun retryInitialization() {
+        scope.launch { reloadAll() }
     }
+
+    suspend fun reloadAll() {
+        try {
+            val snapshot = withContext(Dispatchers.IO) {
+                val sec = engine.vault.getSecuritySettings()
+                val allWallets = engine.vault.getAllWallets()
+                val resolvedWallet = allWallets.firstOrNull { it.walletId == sec.activeWalletId }
+                    ?: allWallets.firstOrNull()
+                val accs = resolvedWallet?.let { engine.vault.getAccountsForWallet(it.walletId) }.orEmpty()
+                val nets = runCatching { engine.getAvailableNetworks(sec.testnetModeEnabled) }
+                    .getOrElse { DefaultWalletRegistry.networks.filter { n -> sec.testnetModeEnabled || !n.isTestnet } }
+                val activeNet = nets.firstOrNull { it.id == sec.activeNetworkId } ?: nets.firstOrNull()
+                val tokens = activeNet?.let {
+                    runCatching { engine.getTokensForNetwork(it.id) }
+                        .getOrElse { DefaultWalletRegistry.defaultTokens.filter { t -> t.networkId == activeNet.id } }
+                }.orEmpty()
+                ReloadSnapshot(
+                    sec = sec,
+                    locked = engine.vault.isWalletLocked(),
+                    wallets = allWallets,
+                    resolvedWalletId = resolvedWallet?.walletId,
+                    accounts = accs,
+                    networks = nets,
+                    tokens = tokens
+                )
+            }
+
+            _securitySettings.value = snapshot.sec
+            _isLocked.value = snapshot.locked
+            _wallets.value = snapshot.wallets
+            _accounts.value = snapshot.accounts
+            _availableNetworks.value = snapshot.networks
+            _tokensForActiveNetwork.value = snapshot.tokens
+            _initError.value = null
+            _initialized.value = true
+
+            observeTransactionsFor(snapshot.resolvedWalletId)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Exception) {
+            _initError.value = err.localizedMessage ?: "Failed to initialize wallet vault."
+            _initialized.value = true
+            onBanner("Wallet initialization error: ${_initError.value}")
+        }
+    }
+
+    private data class ReloadSnapshot(
+        val sec: WalletSecuritySettings,
+        val locked: Boolean,
+        val wallets: List<WalletMetadata>,
+        val resolvedWalletId: String?,
+        val accounts: List<WalletAccountInfo>,
+        val networks: List<NetworkConfig>,
+        val tokens: List<TokenDefinition>
+    )
 
     private fun observeTransactionsFor(walletId: String?) {
         txObserveJob?.cancel()
@@ -127,21 +176,31 @@ class AquaWalletCoordinator(
             return
         }
         txObserveJob = scope.launch {
-            engine.observeCachedTransactions(walletId).collect { list ->
-                _transactions.value = list
-            }
+            engine.observeCachedTransactions(walletId)
+                .catch { emit(emptyList()) }
+                .collect { list ->
+                    _transactions.value = list
+                }
         }
     }
 
-    fun createWallet(label: String, wordCount: Int, passphrase: String) {
+    fun createWallet(
+        label: String,
+        wordCount: Int,
+        passphrase: String,
+        onSuccess: () -> Unit = {}
+    ) {
         scope.launch {
             _busy.value = true
-            engine.vault.createWallet(label, wordCount, passphrase)
+            withContext(Dispatchers.IO) {
+                engine.vault.createWallet(label, wordCount, passphrase)
+            }
                 .onSuccess { (meta, acc) ->
                     selectWalletInternal(meta.walletId, acc.accountIndex)
                     reloadAll()
                     syncPublicMetadataOnly(meta, acc)
                     onBanner("Created ${meta.wordCount}-word Aqua Wallet '${meta.label}'. Verify your recovery backup.")
+                    onSuccess()
                     refreshPortfolio()
                 }
                 .onFailure { onBanner(it.localizedMessage ?: "Failed to create wallet.") }
@@ -149,15 +208,23 @@ class AquaWalletCoordinator(
         }
     }
 
-    fun importMnemonicWallet(label: String, phrase: String, passphrase: String) {
+    fun importMnemonicWallet(
+        label: String,
+        phrase: String,
+        passphrase: String,
+        onSuccess: () -> Unit = {}
+    ) {
         scope.launch {
             _busy.value = true
-            engine.vault.importWalletFromMnemonic(label, phrase, passphrase, backupVerified = true)
+            withContext(Dispatchers.IO) {
+                engine.vault.importWalletFromMnemonic(label, phrase, passphrase, backupVerified = true)
+            }
                 .onSuccess { (meta, acc) ->
                     selectWalletInternal(meta.walletId, acc.accountIndex)
                     reloadAll()
                     syncPublicMetadataOnly(meta, acc)
                     onBanner("Imported '${meta.label}' across EVM, Solana & Bitcoin.")
+                    onSuccess()
                     refreshPortfolio()
                     refreshTransactions()
                 }
@@ -166,15 +233,24 @@ class AquaWalletCoordinator(
         }
     }
 
-    fun importWatchOnlyWallet(label: String, evmAddr: String, solAddr: String, btcAddr: String) {
+    fun importWatchOnlyWallet(
+        label: String,
+        evmAddr: String,
+        solAddr: String,
+        btcAddr: String,
+        onSuccess: () -> Unit = {}
+    ) {
         scope.launch {
             _busy.value = true
-            engine.vault.importWatchOnlyWallet(label, evmAddr, solAddr, btcAddr)
+            withContext(Dispatchers.IO) {
+                engine.vault.importWatchOnlyWallet(label, evmAddr, solAddr, btcAddr)
+            }
                 .onSuccess { (meta, acc) ->
                     selectWalletInternal(meta.walletId, acc.accountIndex)
                     reloadAll()
                     syncPublicMetadataOnly(meta, acc)
                     onBanner("Added Watch-Only wallet '${meta.label}'.")
+                    onSuccess()
                     refreshPortfolio()
                     refreshTransactions()
                 }
@@ -187,7 +263,9 @@ class AquaWalletCoordinator(
         val meta = activeWalletMeta() ?: return
         scope.launch {
             _busy.value = true
-            engine.vault.addDerivedAccount(meta.walletId, label)
+            withContext(Dispatchers.IO) {
+                engine.vault.addDerivedAccount(meta.walletId, label)
+            }
                 .onSuccess { newAcc ->
                     selectWalletInternal(meta.walletId, newAcc.accountIndex)
                     reloadAll()
@@ -224,8 +302,10 @@ class AquaWalletCoordinator(
 
     fun selectNetwork(networkId: String) {
         scope.launch {
-            val s = engine.vault.getSecuritySettings()
-            engine.vault.updateSecuritySettings(s.copy(activeNetworkId = networkId))
+            withContext(Dispatchers.IO) {
+                val s = engine.vault.getSecuritySettings()
+                engine.vault.updateSecuritySettings(s.copy(activeNetworkId = networkId))
+            }
             _preparedTx.value = null
             _feeEstimate.value = null
             _riskReport.value = null
@@ -235,14 +315,16 @@ class AquaWalletCoordinator(
 
     fun toggleTestnetMode(enabled: Boolean) {
         scope.launch {
-            val s = engine.vault.getSecuritySettings()
-            val fallbackNet = if (enabled) s.activeNetworkId else {
-                val mainNets = DefaultWalletRegistry.networks.filter { !it.isTestnet }
-                if (mainNets.any { it.id == s.activeNetworkId }) s.activeNetworkId else "eth_mainnet"
+            withContext(Dispatchers.IO) {
+                val s = engine.vault.getSecuritySettings()
+                val fallbackNet = if (enabled) s.activeNetworkId else {
+                    val mainNets = DefaultWalletRegistry.networks.filter { !it.isTestnet }
+                    if (mainNets.any { it.id == s.activeNetworkId }) s.activeNetworkId else "eth_mainnet"
+                }
+                engine.vault.updateSecuritySettings(
+                    s.copy(testnetModeEnabled = enabled, activeNetworkId = fallbackNet)
+                )
             }
-            engine.vault.updateSecuritySettings(
-                s.copy(testnetModeEnabled = enabled, activeNetworkId = fallbackNet)
-            )
             reloadAll()
             refreshPortfolio()
         }
@@ -250,19 +332,26 @@ class AquaWalletCoordinator(
 
     fun deleteWallet(walletId: String) {
         scope.launch {
-            engine.vault.deleteWallet(walletId)
-            firestoreRepo.deleteWalletConfig(walletId)
+            _busy.value = true
+            withContext(Dispatchers.IO) {
+                engine.vault.deleteWallet(walletId)
+                runCatching { firestoreRepo.deleteWalletConfig(walletId) }
+            }
             _portfolioSummary.value = null
             _preparedTx.value = null
             _revealedMnemonic.value = null
+            _exportedBackupJson.value = null
             reloadAll()
             onBanner("Wallet removed from this device vault.")
+            _busy.value = false
         }
     }
 
     fun addCustomToken(networkId: String, symbol: String, name: String, contractOrMint: String, decimals: Int) {
         scope.launch {
-            engine.addCustomToken(networkId, symbol, name, contractOrMint, decimals)
+            withContext(Dispatchers.IO) {
+                engine.addCustomToken(networkId, symbol, name, contractOrMint, decimals)
+            }
                 .onSuccess {
                     reloadAll()
                     onBanner("Added token ${it.symbol} on ${activeNetworkConfig().name}.")
@@ -281,14 +370,17 @@ class AquaWalletCoordinator(
         isTestnet: Boolean
     ) {
         scope.launch {
-            engine.addCustomEvmNetwork(name, nativeSymbol, chainId, rpcUrl, explorerUrl, isTestnet)
+            withContext(Dispatchers.IO) {
+                engine.addCustomEvmNetwork(name, nativeSymbol, chainId, rpcUrl, explorerUrl, isTestnet)
+            }
                 .onSuccess { net ->
-                    if (isTestnet) {
+                    withContext(Dispatchers.IO) {
                         val s = engine.vault.getSecuritySettings()
-                        engine.vault.updateSecuritySettings(s.copy(testnetModeEnabled = true, activeNetworkId = net.id))
-                    } else {
-                        val s = engine.vault.getSecuritySettings()
-                        engine.vault.updateSecuritySettings(s.copy(activeNetworkId = net.id))
+                        if (isTestnet) {
+                            engine.vault.updateSecuritySettings(s.copy(testnetModeEnabled = true, activeNetworkId = net.id))
+                        } else {
+                            engine.vault.updateSecuritySettings(s.copy(activeNetworkId = net.id))
+                        }
                     }
                     reloadAll()
                     onBanner("Added custom EVM network '${net.name}' (chainId=${net.chainId}).")
@@ -343,7 +435,7 @@ class AquaWalletCoordinator(
         val acc = activeAccountInfo() ?: return
         scope.launch {
             val net = _availableNetworks.value.firstOrNull { it.id == networkId } ?: return@launch
-            val tokens = engine.getTokensForNetwork(net.id)
+            val tokens = withContext(Dispatchers.IO) { engine.getTokensForNetwork(net.id) }
             val tok = tokens.firstOrNull { it.id == tokenId } ?: tokens.firstOrNull() ?: return@launch
             val fromAddr = acc.addressFor(net)
             val dest = toAddress.trim().ifBlank { fromAddr }
@@ -365,7 +457,9 @@ class AquaWalletCoordinator(
             val net = _availableNetworks.value.firstOrNull { it.id == networkId } ?: return@launch
             val fromAddr = acc.addressFor(net)
             runCatching {
-                engine.adapterFor(net.chainFamily).analyzeAddressRisk(fromAddr, toAddress.trim(), net)
+                withContext(Dispatchers.IO) {
+                    engine.adapterFor(net.chainFamily).analyzeAddressRisk(fromAddr, toAddress.trim(), net)
+                }
             }.onSuccess { _riskReport.value = it }
                 .onFailure { onBanner(it.localizedMessage ?: "Address risk inspection failed.") }
         }
@@ -378,7 +472,7 @@ class AquaWalletCoordinator(
             _busy.value = true
             _preparedTx.value = null
             val net = _availableNetworks.value.firstOrNull { it.id == networkId }
-            val tokens = net?.let { engine.getTokensForNetwork(it.id) }.orEmpty()
+            val tokens = net?.let { withContext(Dispatchers.IO) { engine.getTokensForNetwork(it.id) } }.orEmpty()
             val tok = tokens.firstOrNull { it.id == tokenId } ?: tokens.firstOrNull()
             if (net == null || tok == null) {
                 onBanner("Select a valid network and token.")
@@ -409,12 +503,18 @@ class AquaWalletCoordinator(
     ) {
         val prep = _preparedTx.value ?: return
         scope.launch {
-            if (!unlockVaultIfNeeded(pinAttempt, biometricVerified)) {
+            _busy.value = true
+            val unlocked = withContext(Dispatchers.IO) {
+                unlockVaultIfNeeded(pinAttempt, biometricVerified)
+            }
+            if (!unlocked) {
+                _busy.value = false
                 onBanner("Authentication required (valid PIN or Biometric) before signing.")
                 return@launch
             }
-            _busy.value = true
-            val res = engine.signAndBroadcastPrepared(prep)
+            val res = withContext(Dispatchers.IO) {
+                engine.signAndBroadcastPrepared(prep)
+            }
             res.onSuccess { record ->
                 _preparedTx.value = null
                 reloadAll()
@@ -440,6 +540,20 @@ class AquaWalletCoordinator(
         return ok
     }
 
+    fun unlockWithPinAsync(pin: String, onResult: (Boolean) -> Unit) {
+        scope.launch {
+            _busy.value = true
+            val ok = withContext(Dispatchers.IO) { engine.vault.verifyPin(pin) }
+            if (ok) {
+                _isLocked.value = engine.vault.isWalletLocked()
+            } else {
+                onBanner("Incorrect Wallet PIN.")
+            }
+            _busy.value = false
+            onResult(ok)
+        }
+    }
+
     fun unlockWithBiometric() {
         engine.vault.markUnlockedWithBiometric()
         _isLocked.value = engine.vault.isWalletLocked()
@@ -455,23 +569,31 @@ class AquaWalletCoordinator(
     }
 
     fun setPin(pin: String) {
-        engine.vault.setPin(pin)
-            .onSuccess {
-                _securitySettings.value = engine.vault.getSecuritySettings()
-                _isLocked.value = engine.vault.isWalletLocked()
-                onBanner("Wallet PIN enabled (PBKDF2-SHA256 protected).")
-            }
-            .onFailure { onBanner(it.localizedMessage ?: "Invalid PIN.") }
+        scope.launch {
+            _busy.value = true
+            withContext(Dispatchers.IO) { engine.vault.setPin(pin) }
+                .onSuccess {
+                    _securitySettings.value = engine.vault.getSecuritySettings()
+                    _isLocked.value = engine.vault.isWalletLocked()
+                    onBanner("Wallet PIN enabled (PBKDF2-SHA256 protected).")
+                }
+                .onFailure { onBanner(it.localizedMessage ?: "Invalid PIN.") }
+            _busy.value = false
+        }
     }
 
     fun clearPin(currentPin: String) {
-        engine.vault.clearPin(currentPin)
-            .onSuccess {
-                _securitySettings.value = engine.vault.getSecuritySettings()
-                _isLocked.value = engine.vault.isWalletLocked()
-                onBanner("Wallet PIN removed.")
-            }
-            .onFailure { onBanner(it.localizedMessage ?: "Incorrect PIN.") }
+        scope.launch {
+            _busy.value = true
+            withContext(Dispatchers.IO) { engine.vault.clearPin(currentPin) }
+                .onSuccess {
+                    _securitySettings.value = engine.vault.getSecuritySettings()
+                    _isLocked.value = engine.vault.isWalletLocked()
+                    onBanner("Wallet PIN removed.")
+                }
+                .onFailure { onBanner(it.localizedMessage ?: "Incorrect PIN.") }
+            _busy.value = false
+        }
     }
 
     fun setBiometricEnabled(enabled: Boolean) {
@@ -504,6 +626,22 @@ class AquaWalletCoordinator(
         return ok
     }
 
+    fun clearEmergencyLockWithPinAsync(pin: String, onResult: (Boolean) -> Unit) {
+        scope.launch {
+            _busy.value = true
+            val ok = withContext(Dispatchers.IO) { engine.vault.clearEmergencyLockWithPin(pin) }
+            if (ok) {
+                _securitySettings.value = engine.vault.getSecuritySettings()
+                _isLocked.value = engine.vault.isWalletLocked()
+                onBanner("Emergency Lock deactivated.")
+            } else {
+                onBanner("Invalid PIN — Emergency Lock remains active.")
+            }
+            _busy.value = false
+            onResult(ok)
+        }
+    }
+
     fun clearEmergencyLockWithBiometric() {
         engine.vault.clearEmergencyLockWithBiometric()
         _securitySettings.value = engine.vault.getSecuritySettings()
@@ -524,13 +662,19 @@ class AquaWalletCoordinator(
 
     fun revealMnemonic(pinAttempt: String? = null, biometricVerified: Boolean = false) {
         val meta = activeWalletMeta() ?: return
-        if (!unlockVaultIfNeeded(pinAttempt, biometricVerified)) {
-            onBanner("Authenticate to view your recovery phrase.")
-            return
+        scope.launch {
+            _busy.value = true
+            val unlocked = withContext(Dispatchers.IO) { unlockVaultIfNeeded(pinAttempt, biometricVerified) }
+            if (!unlocked) {
+                _busy.value = false
+                onBanner("Authenticate to view your recovery phrase.")
+                return@launch
+            }
+            withContext(Dispatchers.IO) { engine.vault.revealMnemonicForBackup(meta.walletId) }
+                .onSuccess { _revealedMnemonic.value = it }
+                .onFailure { onBanner(it.localizedMessage ?: "Cannot reveal mnemonic.") }
+            _busy.value = false
         }
-        engine.vault.revealMnemonicForBackup(meta.walletId)
-            .onSuccess { _revealedMnemonic.value = it }
-            .onFailure { onBanner(it.localizedMessage ?: "Cannot reveal mnemonic.") }
     }
 
     fun clearRevealedMnemonic() {
@@ -539,51 +683,71 @@ class AquaWalletCoordinator(
 
     fun verifyBackupWords(wordIndicesToEntered: Map<Int, String>) {
         val meta = activeWalletMeta() ?: return
-        val phrase = engine.vault.revealMnemonicForBackup(meta.walletId).getOrNull()
-        if (phrase == null) {
-            onBanner("Unlock wallet first to verify backup.")
-            return
-        }
-        val words = phrase.split(" ")
-        val allMatch = wordIndicesToEntered.isNotEmpty() && wordIndicesToEntered.all { (idx, guess) ->
-            idx in words.indices && words[idx].equals(guess.trim(), ignoreCase = true)
-        }
-        if (allMatch) {
-            engine.vault.markBackupVerified(meta.walletId)
-            scope.launch { reloadAll() }
-            onBanner("Recovery phrase backup verified successfully.")
-        } else {
-            onBanner("Entered recovery words do not match your phrase.")
+        scope.launch {
+            _busy.value = true
+            val phrase = withContext(Dispatchers.IO) {
+                engine.vault.revealMnemonicForBackup(meta.walletId).getOrNull()
+            }
+            if (phrase == null) {
+                _busy.value = false
+                onBanner("Unlock wallet first to verify backup.")
+                return@launch
+            }
+            val words = phrase.split(" ")
+            val allMatch = wordIndicesToEntered.isNotEmpty() && wordIndicesToEntered.all { (idx, guess) ->
+                idx in words.indices && words[idx].equals(guess.trim(), ignoreCase = true)
+            }
+            if (allMatch) {
+                withContext(Dispatchers.IO) { engine.vault.markBackupVerified(meta.walletId) }
+                reloadAll()
+                onBanner("Recovery phrase backup verified successfully.")
+            } else {
+                onBanner("Entered recovery words do not match your phrase.")
+            }
+            _busy.value = false
         }
     }
 
     fun exportEncryptedBackup(password: String, pinAttempt: String? = null, biometricVerified: Boolean = false) {
         val meta = activeWalletMeta() ?: return
-        if (!unlockVaultIfNeeded(pinAttempt, biometricVerified)) {
-            onBanner("Unlock wallet first to export encrypted backup.")
-            return
-        }
-        engine.vault.exportPasswordEncryptedBackup(meta.walletId, password)
-            .onSuccess { json ->
-                _exportedBackupJson.value = json
-                onBanner("Generated PBKDF2 + AES-256-GCM encrypted backup.")
+        scope.launch {
+            _busy.value = true
+            val unlocked = withContext(Dispatchers.IO) { unlockVaultIfNeeded(pinAttempt, biometricVerified) }
+            if (!unlocked) {
+                _busy.value = false
+                onBanner("Unlock wallet first to export encrypted backup.")
+                return@launch
             }
-            .onFailure { onBanner(it.localizedMessage ?: "Backup export failed.") }
+            withContext(Dispatchers.IO) { engine.vault.exportPasswordEncryptedBackup(meta.walletId, password) }
+                .onSuccess { json ->
+                    _exportedBackupJson.value = json
+                    onBanner("Generated PBKDF2 + AES-256-GCM encrypted backup.")
+                }
+                .onFailure { onBanner(it.localizedMessage ?: "Backup export failed.") }
+            _busy.value = false
+        }
     }
 
     fun clearExportedBackup() {
         _exportedBackupJson.value = null
     }
 
-    fun restoreEncryptedBackup(backupJson: String, password: String) {
+    fun restoreEncryptedBackup(
+        backupJson: String,
+        password: String,
+        onSuccess: () -> Unit = {}
+    ) {
         scope.launch {
             _busy.value = true
-            engine.vault.restoreFromEncryptedBackup(backupJson, password)
+            withContext(Dispatchers.IO) {
+                engine.vault.restoreFromEncryptedBackup(backupJson, password)
+            }
                 .onSuccess { (meta, acc) ->
                     selectWalletInternal(meta.walletId, acc.accountIndex)
                     reloadAll()
                     syncPublicMetadataOnly(meta, acc)
                     onBanner("Restored '${meta.label}' from encrypted backup.")
+                    onSuccess()
                     refreshPortfolio()
                     refreshTransactions()
                 }

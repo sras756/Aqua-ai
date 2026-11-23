@@ -2,6 +2,7 @@ package com.example.ui.screens.wallet
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,11 +11,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -47,24 +50,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.AquaAbyss
-import com.example.ui.theme.AquaAmber
-import com.example.ui.theme.AquaAzure
-import com.example.ui.theme.AquaBorderGlow
-import com.example.ui.theme.AquaCardSurface
-import com.example.ui.theme.AquaCoralError
-import com.example.ui.theme.AquaCyan
-import com.example.ui.theme.AquaDeepSurface
-import com.example.ui.theme.AquaIceText
-import com.example.ui.theme.AquaMintSuccess
-import com.example.ui.theme.AquaMutedText
-import com.example.ui.theme.AquaTeal
+import com.example.ui.theme.AquaTheme
 import com.example.wallet.core.AddressBookEntry
 import com.example.wallet.core.AquaWalletCoordinator
 import com.example.wallet.core.ChainFamily
@@ -95,6 +88,7 @@ fun WalletToolsAndAddressBookSection(
     onNavigateToSendPreview: () -> Unit,
     onCopyText: (String, String) -> Unit
 ) {
+    val c = AquaTheme.colors
     var contactLabel by remember { mutableStateOf("") }
     var contactChain by remember { mutableStateOf(ChainFamily.EVM) }
     var contactAddress by remember { mutableStateOf("") }
@@ -119,7 +113,9 @@ fun WalletToolsAndAddressBookSection(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(AquaAbyss),
+            .background(Color.Transparent)
+            .imePadding()
+            .testTag("wallet_tools_lazy_column"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -127,9 +123,9 @@ fun WalletToolsAndAddressBookSection(
         if (activeNet?.chainFamily == ChainFamily.EVM) {
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = AquaCardSurface),
+                    colors = CardDefaults.cardColors(containerColor = c.cardSurface),
                     shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth().border(1.dp, AquaBorderGlow, RoundedCornerShape(18.dp))
+                    modifier = Modifier.fillMaxWidth().border(1.dp, c.borderGlow, RoundedCornerShape(18.dp))
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
@@ -137,34 +133,34 @@ fun WalletToolsAndAddressBookSection(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.Speed, contentDescription = null, tint = AquaCyan)
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Icon(Icons.Filled.Speed, contentDescription = null, tint = c.accentCyan)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Live Chain Telemetry (${activeNet.name})", style = MaterialTheme.typography.titleMedium, color = AquaIceText)
+                                Text("Live Chain Telemetry (${activeNet.name})", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                             }
                             IconButton(
                                 onClick = { coordinator.tools.refreshEvmTelemetry(activeNet.id) },
                                 enabled = !busy,
                                 modifier = Modifier.size(48.dp).testTag("tools_refresh_telemetry_button")
                             ) {
-                                Icon(Icons.Filled.Refresh, contentDescription = "Refresh telemetry", tint = AquaCyan)
+                                Icon(Icons.Filled.Refresh, contentDescription = "Refresh telemetry", tint = c.accentCyan)
                             }
                         }
                         if (evmTelemetry != null && evmTelemetry.networkId == activeNet.id) {
                             Text(
                                 text = "Block #${evmTelemetry.blockNumber} • Base Gas: ${evmTelemetry.gasPriceGwei.stripTrailingZeros().toPlainString()} Gwei",
-                                color = AquaMintSuccess,
+                                color = c.success,
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             Text(
                                 text = "Account Nonce — Confirmed: ${evmTelemetry.confirmedNonce} | Pending: ${evmTelemetry.pendingNonce}",
-                                color = AquaMutedText,
+                                color = c.textMuted,
                                 style = MaterialTheme.typography.bodySmall
                             )
                         } else {
                             Text(
                                 text = "Tap refresh to query live block height, gas price (Gwei), and confirmed/pending nonces.",
-                                color = AquaMutedText,
+                                color = c.textMuted,
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -175,29 +171,34 @@ fun WalletToolsAndAddressBookSection(
             // 2. ERC-20 Token Allowance Inspector & Revoker
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = AquaCardSurface),
+                    colors = CardDefaults.cardColors(containerColor = c.cardSurface),
                     shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth().border(1.dp, AquaBorderGlow, RoundedCornerShape(18.dp))
+                    modifier = Modifier.fillMaxWidth().border(1.dp, c.borderGlow, RoundedCornerShape(18.dp))
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Security, contentDescription = null, tint = AquaAmber)
+                            Icon(Icons.Filled.Security, contentDescription = null, tint = c.amber)
                             Spacer(Modifier.width(8.dp))
-                            Text("ERC-20 Allowance & Revoke", style = MaterialTheme.typography.titleMedium, color = AquaIceText)
+                            Text("ERC-20 Allowance & Revoke", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                         }
                         if (evmTokens.isEmpty()) {
                             Text(
                                 text = "Add an ERC-20 token on ${activeNet.name} in the Networks tab to inspect or revoke spender allowances.",
-                                color = AquaMutedText,
+                                color = c.textMuted,
                                 style = MaterialTheme.typography.bodySmall
                             )
                         } else {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 evmTokens.forEach { t ->
                                     FilterChip(
                                         selected = selectedAllowanceTokenId == t.id,
                                         onClick = { selectedAllowanceTokenId = t.id },
-                                        label = { Text(t.symbol) }
+                                        label = { Text(t.symbol, maxLines = 1, softWrap = false) }
                                     )
                                 }
                             }
@@ -211,7 +212,7 @@ fun WalletToolsAndAddressBookSection(
                                     enabled = spenderAddress.isNotBlank() && !busy,
                                     modifier = Modifier.weight(1f).height(48.dp).testTag("tools_check_allowance_button")
                                 ) {
-                                    Text("Check", color = AquaCyan)
+                                    Text("Check", color = c.accentCyan, maxLines = 1, softWrap = false)
                                 }
                                 Button(
                                     onClick = {
@@ -221,23 +222,23 @@ fun WalletToolsAndAddressBookSection(
                                         }
                                     },
                                     enabled = !walletMeta.isWatchOnly && !securitySettings.emergencyLocked && spenderAddress.isNotBlank() && !busy,
-                                    colors = ButtonDefaults.buttonColors(containerColor = AquaAmber, contentColor = AquaAbyss),
+                                    colors = ButtonDefaults.buttonColors(containerColor = c.amber, contentColor = c.onAccent),
                                     modifier = Modifier.weight(1f).height(48.dp).testTag("tools_revoke_allowance_button")
                                 ) {
-                                    Text("Revoke (0)", fontWeight = FontWeight.Bold)
+                                    Text("Revoke (0)", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                                 }
                             }
                             erc20Allowance?.let { al ->
-                                Surface(color = AquaDeepSurface, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                Surface(color = c.deepSurface, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                                     Column(modifier = Modifier.padding(10.dp)) {
                                         Text(
                                             text = "${al.tokenSymbol} Allowance: ${al.formattedAllowance}",
-                                            color = if (al.isUnlimited) AquaCoralError else AquaMintSuccess,
+                                            color = if (al.isUnlimited) c.error else c.success,
                                             style = MaterialTheme.typography.labelLarge
                                         )
                                         Text(
                                             text = "Spender: ${al.spenderAddress}",
-                                            color = AquaMutedText,
+                                            color = c.textMuted,
                                             style = MaterialTheme.typography.labelSmall,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -254,22 +255,27 @@ fun WalletToolsAndAddressBookSection(
         // 3. Cryptographic Message Signer & Verifier (EIP-191 & Ed25519)
         item {
             Card(
-                colors = CardDefaults.cardColors(containerColor = AquaCardSurface),
+                colors = CardDefaults.cardColors(containerColor = c.cardSurface),
                 shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth().border(1.dp, AquaBorderGlow, RoundedCornerShape(18.dp))
+                modifier = Modifier.fillMaxWidth().border(1.dp, c.borderGlow, RoundedCornerShape(18.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Draw, contentDescription = null, tint = AquaCyan)
+                        Icon(Icons.Filled.Draw, contentDescription = null, tint = c.accentCyan)
                         Spacer(Modifier.width(8.dp))
-                        Text("Off-Chain Message Signer (EIP-191 / Ed25519)", style = MaterialTheme.typography.titleMedium, color = AquaIceText)
+                        Text("Off-Chain Message Signer (EIP-191 / Ed25519)", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         listOf(ChainFamily.EVM, ChainFamily.SOLANA).forEach { fam ->
                             FilterChip(
                                 selected = signChain == fam,
                                 onClick = { signChain = fam },
-                                label = { Text(if (fam == ChainFamily.EVM) "EVM (EIP-191)" else "Solana (Ed25519)") },
+                                label = { Text(if (fam == ChainFamily.EVM) "EVM (EIP-191)" else "Solana (Ed25519)", maxLines = 1, softWrap = false) },
                                 modifier = Modifier.testTag("tools_sign_chain_${fam.name}")
                             )
                         }
@@ -284,10 +290,10 @@ fun WalletToolsAndAddressBookSection(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = AquaCyan,
-                                unfocusedBorderColor = AquaBorderGlow,
-                                focusedTextColor = AquaIceText,
-                                unfocusedTextColor = AquaIceText
+                                focusedBorderColor = c.accentCyan,
+                                unfocusedBorderColor = c.borderGlow,
+                                focusedTextColor = c.textPrimary,
+                                unfocusedTextColor = c.textPrimary
                             ),
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -302,26 +308,26 @@ fun WalletToolsAndAddressBookSection(
                             signPinInput = ""
                         },
                         enabled = !walletMeta.isWatchOnly && !securitySettings.emergencyLocked && signMessageInput.isNotBlank(),
-                        colors = ButtonDefaults.buttonColors(containerColor = AquaCyan, contentColor = AquaAbyss),
+                        colors = ButtonDefaults.buttonColors(containerColor = c.accentCyan, contentColor = c.onAccent),
                         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("tools_sign_message_button")
                     ) {
                         Text("Sign Message Locally (0 Gas)", fontWeight = FontWeight.Bold)
                     }
 
                     signedProof?.let { proof ->
-                        Surface(color = AquaDeepSurface, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        Surface(color = c.deepSurface, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(proof.standardName, color = AquaTeal, style = MaterialTheme.typography.labelMedium)
-                                Text("Signer: ${proof.signerAddress}", color = AquaIceText, style = MaterialTheme.typography.labelSmall)
-                                Text("Signature: ${proof.signature}", color = AquaMutedText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.testTag("tools_signed_signature_output"))
+                                Text(proof.standardName, color = c.accentTeal, style = MaterialTheme.typography.labelMedium)
+                                Text("Signer: ${proof.signerAddress}", color = c.textPrimary, style = MaterialTheme.typography.labelSmall)
+                                Text("Signature: ${proof.signature}", color = c.textMuted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.testTag("tools_signed_signature_output"))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(
                                         onClick = { onCopyText("Signed Proof", proof.signature) },
                                         modifier = Modifier.weight(1f).height(48.dp)
                                     ) {
-                                        Icon(Icons.Filled.ContentCopy, contentDescription = null, tint = AquaCyan, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Filled.ContentCopy, contentDescription = null, tint = c.accentCyan, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Copy Sig", color = AquaCyan)
+                                        Text("Copy Sig", color = c.accentCyan, maxLines = 1, softWrap = false)
                                     }
                                     OutlinedButton(
                                         onClick = {
@@ -332,9 +338,9 @@ fun WalletToolsAndAddressBookSection(
                                         },
                                         modifier = Modifier.weight(1f).height(48.dp).testTag("tools_verify_self_button")
                                     ) {
-                                        Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = AquaMintSuccess, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = c.success, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Verify", color = AquaMintSuccess)
+                                        Text("Verify", color = c.success, maxLines = 1, softWrap = false)
                                     }
                                 }
                             }
@@ -342,7 +348,7 @@ fun WalletToolsAndAddressBookSection(
                     }
 
                     Spacer(Modifier.height(4.dp))
-                    Text("VERIFY EXTERNAL SIGNATURE", style = MaterialTheme.typography.labelMedium, color = AquaCyan)
+                    Text("VERIFY EXTERNAL SIGNATURE", style = MaterialTheme.typography.labelMedium, color = c.accentCyan)
                     WalletField(verifyAddress, { verifyAddress = it }, "Expected Signer Address", "0x... or Solana address")
                     WalletField(verifyMessage, { verifyMessage = it }, "Original Message", "Exact UTF-8 message")
                     WalletField(verifySignature, { verifySignature = it }, "Signature (Hex or Base58)", "0x... or Base58")
@@ -354,12 +360,12 @@ fun WalletToolsAndAddressBookSection(
                         enabled = verifyAddress.isNotBlank() && verifyMessage.isNotBlank() && verifySignature.isNotBlank(),
                         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("tools_verify_external_button")
                     ) {
-                        Text("Run Cryptographic Verification", color = AquaAzure)
+                        Text("Run Cryptographic Verification", color = c.accentAzure)
                     }
                     verificationResult?.let { ok ->
                         Text(
                             text = if (ok) "VERIFIED: Cryptographic signature matches signer address." else "INVALID: Signature does not match signer & message.",
-                            color = if (ok) AquaMintSuccess else AquaCoralError,
+                            color = if (ok) c.success else c.error,
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
@@ -370,22 +376,27 @@ fun WalletToolsAndAddressBookSection(
         // 4. Multi-Chain Trusted Address Book
         item {
             Card(
-                colors = CardDefaults.cardColors(containerColor = AquaCardSurface),
+                colors = CardDefaults.cardColors(containerColor = c.cardSurface),
                 shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth().border(1.dp, AquaBorderGlow, RoundedCornerShape(18.dp))
+                modifier = Modifier.fillMaxWidth().border(1.dp, c.borderGlow, RoundedCornerShape(18.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Contacts, contentDescription = null, tint = AquaTeal)
+                        Icon(Icons.Filled.Contacts, contentDescription = null, tint = c.accentTeal)
                         Spacer(Modifier.width(8.dp))
-                        Text("Multi-Chain Address Book", style = MaterialTheme.typography.titleMedium, color = AquaIceText)
+                        Text("Multi-Chain Address Book", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         ChainFamily.entries.forEach { fam ->
                             FilterChip(
                                 selected = contactChain == fam,
                                 onClick = { contactChain = fam },
-                                label = { Text(fam.name) }
+                                label = { Text(fam.name, maxLines = 1, softWrap = false) }
                             )
                         }
                     }
@@ -400,7 +411,7 @@ fun WalletToolsAndAddressBookSection(
                             contactNote = ""
                         },
                         enabled = contactLabel.isNotBlank() && contactAddress.isNotBlank(),
-                        colors = ButtonDefaults.buttonColors(containerColor = AquaTeal, contentColor = AquaAbyss),
+                        colors = ButtonDefaults.buttonColors(containerColor = c.accentTeal, contentColor = c.onAccent),
                         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("addressbook_save_button")
                     ) {
                         Text("Save Trusted Contact", fontWeight = FontWeight.Bold)
@@ -411,9 +422,9 @@ fun WalletToolsAndAddressBookSection(
 
         items(addressBook, key = { it.id }) { contact ->
             Surface(
-                color = AquaDeepSurface,
+                color = c.deepSurface,
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().border(1.dp, AquaBorderGlow, RoundedCornerShape(14.dp))
+                modifier = Modifier.fillMaxWidth().border(1.dp, c.borderGlow, RoundedCornerShape(14.dp))
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -421,10 +432,10 @@ fun WalletToolsAndAddressBookSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("${contact.label} (${contact.chainFamily.name})", color = AquaIceText, style = MaterialTheme.typography.titleSmall)
-                        Text(contact.address, color = AquaCyan, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${contact.label} (${contact.chainFamily.name})", color = c.textPrimary, style = MaterialTheme.typography.titleSmall)
+                        Text(contact.address, color = c.accentCyan, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (contact.note.isNotBlank()) {
-                            Text(contact.note, color = AquaMutedText, style = MaterialTheme.typography.bodySmall)
+                            Text(contact.note, color = c.textMuted, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     Row {
@@ -432,19 +443,19 @@ fun WalletToolsAndAddressBookSection(
                             onClick = { onUseContactInSend(contact) },
                             modifier = Modifier.size(48.dp)
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send to ${contact.label}", tint = AquaCyan)
+                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send to ${contact.label}", tint = c.accentCyan)
                         }
                         IconButton(
                             onClick = { onCopyText(contact.label, contact.address) },
                             modifier = Modifier.size(48.dp)
                         ) {
-                            Icon(Icons.Filled.ContentCopy, contentDescription = "Copy address", tint = AquaTeal)
+                            Icon(Icons.Filled.ContentCopy, contentDescription = "Copy address", tint = c.accentTeal)
                         }
                         IconButton(
                             onClick = { coordinator.tools.deleteAddressBookContact(contact.id) },
                             modifier = Modifier.size(48.dp)
                         ) {
-                            Icon(Icons.Filled.Delete, contentDescription = "Delete contact", tint = AquaCoralError)
+                            Icon(Icons.Filled.Delete, contentDescription = "Delete contact", tint = c.error)
                         }
                     }
                 }

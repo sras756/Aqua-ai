@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -63,18 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.fragment.app.FragmentActivity
-import com.example.ui.theme.AquaAbyss
-import com.example.ui.theme.AquaAmber
-import com.example.ui.theme.AquaBorderGlow
-import com.example.ui.theme.AquaCardSurface
-import com.example.ui.theme.AquaCoralError
-import com.example.ui.theme.AquaCyan
-import com.example.ui.theme.AquaDeepSurface
-import com.example.ui.theme.AquaIceText
-import com.example.ui.theme.AquaMintSuccess
-import com.example.ui.theme.AquaMutedText
-import com.example.ui.theme.AquaTeal
+import com.example.ui.theme.AquaTheme
 import com.example.wallet.QrCodeGenerator
 import com.example.wallet.core.AddressBookEntry
 import com.example.wallet.core.AddressRiskReport
@@ -89,6 +79,7 @@ import com.example.wallet.core.WalletAccountInfo
 import com.example.wallet.core.WalletMetadata
 import com.example.wallet.core.WalletSecuritySettings
 import com.example.wallet.security.BiometricAuthHelper
+import com.example.wallet.security.WalletScreenSecurityHelper.findFragmentActivity
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -116,8 +107,9 @@ fun WalletSendSection(
     coordinator: AquaWalletCoordinator,
     onBroadcastSuccess: () -> Unit
 ) {
+    val c = AquaTheme.colors
     val context = LocalContext.current
-    val activity = context as? FragmentActivity
+    val activity = remember(context) { context.findFragmentActivity() }
     var netExpanded by remember { mutableStateOf(false) }
     var tokenExpanded by remember { mutableStateOf(false) }
     var confirmPin by remember { mutableStateOf("") }
@@ -133,21 +125,22 @@ fun WalletSendSection(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(AquaAbyss),
+            .background(Color.Transparent)
+            .imePadding(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         if (walletMeta.isWatchOnly) {
             item {
                 Surface(
-                    color = AquaAmber.copy(alpha = 0.16f),
+                    color = c.amber.copy(alpha = 0.16f),
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().border(1.dp, AquaAmber, RoundedCornerShape(14.dp))
+                    modifier = Modifier.fillMaxWidth().border(1.dp, c.amber, RoundedCornerShape(14.dp))
                 ) {
                     Text(
                         text = "Watch-Only Mode: This wallet holds public addresses only and cannot sign transactions.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = AquaAmber,
+                        color = c.amber,
                         modifier = Modifier.padding(14.dp)
                     )
                 }
@@ -157,14 +150,14 @@ fun WalletSendSection(
         if (securitySettings.emergencyLocked) {
             item {
                 Surface(
-                    color = AquaCoralError.copy(alpha = 0.16f),
+                    color = c.error.copy(alpha = 0.16f),
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().border(1.dp, AquaCoralError, RoundedCornerShape(14.dp))
+                    modifier = Modifier.fillMaxWidth().border(1.dp, c.error, RoundedCornerShape(14.dp))
                 ) {
                     Text(
                         text = "Emergency Wallet Lock Active: All signing and transfers are disabled until cleared in Security Center.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = AquaCoralError,
+                        color = c.error,
                         modifier = Modifier.padding(14.dp)
                     )
                 }
@@ -173,11 +166,11 @@ fun WalletSendSection(
 
         item {
             Card(
-                colors = CardDefaults.cardColors(containerColor = AquaCardSurface),
+                colors = CardDefaults.cardColors(containerColor = c.cardSurface),
                 shape = RoundedCornerShape(20.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, AquaBorderGlow, RoundedCornerShape(20.dp))
+                    .border(1.dp, c.borderGlow, RoundedCornerShape(20.dp))
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -186,73 +179,89 @@ fun WalletSendSection(
                     Text(
                         text = "Construct Native Transaction",
                         style = MaterialTheme.typography.titleMedium,
-                        color = AquaIceText
+                        color = c.textPrimary
                     )
 
-                    ExposedDropdownMenuBox(
-                        expanded = netExpanded,
-                        onExpandedChange = { netExpanded = !netExpanded }
-                    ) {
-                        OutlinedTextField(
-                            value = selectedNet?.name ?: "Select Network",
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Blockchain Network") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = netExpanded) },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = AquaCyan,
-                                unfocusedBorderColor = AquaBorderGlow,
-                                focusedTextColor = AquaIceText,
-                                unfocusedTextColor = AquaIceText
-                            ),
-                            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
+                    if (networks.isEmpty()) {
+                        Text(
+                            text = "No networks loaded yet. Check Networks tab or retry initialization.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.amber
                         )
-                        ExposedDropdownMenu(
+                    } else {
+                        ExposedDropdownMenuBox(
                             expanded = netExpanded,
-                            onDismissRequest = { netExpanded = false }
+                            onExpandedChange = { netExpanded = !netExpanded }
                         ) {
-                            networks.forEach { n ->
-                                DropdownMenuItem(
-                                    text = { Text("${n.name} (${n.nativeSymbol})${if (n.isTestnet) " [Testnet]" else ""}") },
-                                    onClick = {
-                                        onSelectNetwork(n.id)
-                                        netExpanded = false
-                                    }
-                                )
+                            OutlinedTextField(
+                                value = selectedNet?.name ?: "Select Network",
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Blockchain Network") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = netExpanded) },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = c.accentCyan,
+                                    unfocusedBorderColor = c.borderGlow,
+                                    focusedTextColor = c.textPrimary,
+                                    unfocusedTextColor = c.textPrimary
+                                ),
+                                modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
+                            )
+                            ExposedDropdownMenu(
+                                expanded = netExpanded,
+                                onDismissRequest = { netExpanded = false }
+                            ) {
+                                networks.forEach { n ->
+                                    DropdownMenuItem(
+                                        text = { Text("${n.name} (${n.nativeSymbol})${if (n.isTestnet) " [Testnet]" else ""}") },
+                                        onClick = {
+                                            onSelectNetwork(n.id)
+                                            netExpanded = false
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
 
-                    ExposedDropdownMenuBox(
-                        expanded = tokenExpanded,
-                        onExpandedChange = { tokenExpanded = !tokenExpanded }
-                    ) {
-                        OutlinedTextField(
-                            value = selectedTok?.let { "${it.symbol} — ${it.name}" } ?: "Select Asset",
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Asset") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = tokenExpanded) },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = AquaCyan,
-                                unfocusedBorderColor = AquaBorderGlow,
-                                focusedTextColor = AquaIceText,
-                                unfocusedTextColor = AquaIceText
-                            ),
-                            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
+                    if (tokens.isEmpty()) {
+                        Text(
+                            text = "No tokens configured for this network yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.textMuted
                         )
-                        ExposedDropdownMenu(
+                    } else {
+                        ExposedDropdownMenuBox(
                             expanded = tokenExpanded,
-                            onDismissRequest = { tokenExpanded = false }
+                            onExpandedChange = { tokenExpanded = !tokenExpanded }
                         ) {
-                            tokens.forEach { t ->
-                                DropdownMenuItem(
-                                    text = { Text("${t.symbol} — ${t.name}") },
-                                    onClick = {
-                                        onSelectToken(t.id)
-                                        tokenExpanded = false
-                                    }
-                                )
+                            OutlinedTextField(
+                                value = selectedTok?.let { "${it.symbol} — ${it.name}" } ?: "Select Asset",
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Asset") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = tokenExpanded) },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = c.accentCyan,
+                                    unfocusedBorderColor = c.borderGlow,
+                                    focusedTextColor = c.textPrimary,
+                                    unfocusedTextColor = c.textPrimary
+                                ),
+                                modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
+                            )
+                            ExposedDropdownMenu(
+                                expanded = tokenExpanded,
+                                onDismissRequest = { tokenExpanded = false }
+                            ) {
+                                tokens.forEach { t ->
+                                    DropdownMenuItem(
+                                        text = { Text("${t.symbol} — ${t.name}") },
+                                        onClick = {
+                                            onSelectToken(t.id)
+                                            tokenExpanded = false
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -268,10 +277,10 @@ fun WalletSendSection(
                             placeholder = { Text("0x... / name.eth / bc1q... / SOL") },
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = AquaCyan,
-                                unfocusedBorderColor = AquaBorderGlow,
-                                focusedTextColor = AquaIceText,
-                                unfocusedTextColor = AquaIceText
+                                focusedBorderColor = c.accentCyan,
+                                unfocusedBorderColor = c.borderGlow,
+                                focusedTextColor = c.textPrimary,
+                                unfocusedTextColor = c.textPrimary
                             ),
                             modifier = Modifier.weight(1f).testTag("send_recipient_input")
                         )
@@ -279,7 +288,7 @@ fun WalletSendSection(
                             onClick = onOpenScanner,
                             modifier = Modifier.height(54.dp).testTag("send_scan_qr_button")
                         ) {
-                            Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan recipient QR", tint = AquaCyan)
+                            Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan recipient QR", tint = c.accentCyan)
                         }
                     }
 
@@ -289,7 +298,7 @@ fun WalletSendSection(
                             enabled = !busy,
                             modifier = Modifier.fillMaxWidth().height(48.dp).testTag("send_resolve_ens_button")
                         ) {
-                            Text("Resolve ENS Domain (${toAddress.trim()})", color = AquaCyan)
+                            Text("Resolve ENS Domain (${toAddress.trim()})", color = c.accentCyan)
                         }
                     }
 
@@ -302,7 +311,7 @@ fun WalletSendSection(
                                 FilterChip(
                                     selected = toAddress.equals(contact.address, ignoreCase = true),
                                     onClick = { onToAddressChange(contact.address) },
-                                    label = { Text(contact.label) },
+                                    label = { Text(contact.label, maxLines = 1, softWrap = false) },
                                     modifier = Modifier.testTag("send_contact_chip_${contact.id}")
                                 )
                             }
@@ -315,7 +324,7 @@ fun WalletSendSection(
                                 onClick = { showSaveContactInline = true },
                                 modifier = Modifier.fillMaxWidth().height(48.dp).testTag("send_save_contact_toggle")
                             ) {
-                                Text("Save Recipient to Address Book", color = AquaTeal)
+                                Text("Save Recipient to Address Book", color = c.accentTeal)
                             }
                         } else {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -327,7 +336,7 @@ fun WalletSendSection(
                                         showSaveContactInline = false
                                     },
                                     enabled = saveContactLabel.isNotBlank(),
-                                    colors = ButtonDefaults.buttonColors(containerColor = AquaTeal, contentColor = AquaAbyss),
+                                    colors = ButtonDefaults.buttonColors(containerColor = c.accentTeal, contentColor = c.onAccent),
                                     modifier = Modifier.height(48.dp)
                                 ) {
                                     Text("Save", fontWeight = FontWeight.Bold)
@@ -344,10 +353,10 @@ fun WalletSendSection(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = AquaCyan,
-                            unfocusedBorderColor = AquaBorderGlow,
-                            focusedTextColor = AquaIceText,
-                            unfocusedTextColor = AquaIceText
+                            focusedBorderColor = c.accentCyan,
+                            unfocusedBorderColor = c.borderGlow,
+                            focusedTextColor = c.textPrimary,
+                            unfocusedTextColor = c.textPrimary
                         ),
                         modifier = Modifier.fillMaxWidth().testTag("send_amount_input")
                     )
@@ -365,7 +374,7 @@ fun WalletSendSection(
                             enabled = selectedNet != null && selectedTok != null && !busy,
                             modifier = Modifier.weight(1f).height(48.dp).testTag("send_estimate_fee_button")
                         ) {
-                            Text("Estimate Fee", color = AquaTeal)
+                            Text("Estimate Fee", color = c.accentTeal, maxLines = 1, softWrap = false)
                         }
                         OutlinedButton(
                             onClick = {
@@ -376,29 +385,29 @@ fun WalletSendSection(
                             enabled = selectedNet != null && toAddress.isNotBlank() && !busy,
                             modifier = Modifier.weight(1f).height(48.dp).testTag("send_audit_risk_button")
                         ) {
-                            Text("Risk Audit", color = AquaAmber)
+                            Text("Risk Audit", color = c.amber, maxLines = 1, softWrap = false)
                         }
                     }
 
                     feeEstimate?.let { est ->
                         Surface(
-                            color = AquaDeepSurface,
+                            color = c.deepSurface,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 val usdStr = est.estimatedFeeUsd?.let { " (~$${"%.4f".format(Locale.US, it)} USD)" } ?: ""
-                                Text("Estimated Fee: ${est.estimatedFeeDisplay}$usdStr", color = AquaCyan, style = MaterialTheme.typography.labelLarge)
-                                Text("Slow: ${est.slowLabel} | Standard: ${est.standardLabel} | Fast: ${est.fastLabel}", color = AquaMutedText, style = MaterialTheme.typography.labelSmall)
+                                Text("Estimated Fee: ${est.estimatedFeeDisplay}$usdStr", color = c.accentCyan, style = MaterialTheme.typography.labelLarge)
+                                Text("Slow: ${est.slowLabel} | Standard: ${est.standardLabel} | Fast: ${est.fastLabel}", color = c.textMuted, style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
 
                     riskReport?.let { risk ->
                         val riskColor = when (risk.riskLevel) {
-                            RiskLevel.LOW -> AquaMintSuccess
-                            RiskLevel.MEDIUM -> AquaAmber
-                            RiskLevel.HIGH, RiskLevel.CRITICAL -> AquaCoralError
+                            RiskLevel.LOW -> c.success
+                            RiskLevel.MEDIUM -> c.amber
+                            RiskLevel.HIGH, RiskLevel.CRITICAL -> c.error
                         }
                         Surface(
                             color = riskColor.copy(alpha = 0.12f),
@@ -412,7 +421,7 @@ fun WalletSendSection(
                                     Text("Address Risk: ${risk.riskLevel.name}", color = riskColor, style = MaterialTheme.typography.labelLarge)
                                 }
                                 risk.findings.forEach { f ->
-                                    Text("• $f", color = AquaIceText, style = MaterialTheme.typography.bodySmall)
+                                    Text("• $f", color = c.textPrimary, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
@@ -426,11 +435,11 @@ fun WalletSendSection(
                         },
                         enabled = !walletMeta.isWatchOnly && !securitySettings.emergencyLocked && !busy &&
                             selectedNet != null && selectedTok != null && toAddress.isNotBlank() && amountText.isNotBlank(),
-                        colors = ButtonDefaults.buttonColors(containerColor = AquaCyan, contentColor = AquaAbyss),
+                        colors = ButtonDefaults.buttonColors(containerColor = c.accentCyan, contentColor = c.onAccent),
                         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("send_prepare_preview_button")
                     ) {
                         if (busy) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = AquaAbyss)
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = c.onAccent)
                         } else {
                             Text("Preview & Simulate Transfer", fontWeight = FontWeight.Bold)
                         }
@@ -443,23 +452,23 @@ fun WalletSendSection(
         preparedTx?.let { prep ->
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = AquaDeepSurface),
+                    colors = CardDefaults.cardColors(containerColor = c.deepSurface),
                     shape = RoundedCornerShape(20.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.5.dp, AquaAmber, RoundedCornerShape(20.dp))
+                        .border(1.5.dp, c.amber, RoundedCornerShape(20.dp))
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Warning, contentDescription = null, tint = AquaAmber)
+                            Icon(Icons.Filled.Warning, contentDescription = null, tint = c.amber)
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = "TRANSACTION SIGNING PREVIEW",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = AquaAmber,
+                                color = c.amber,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -481,10 +490,10 @@ fun WalletSendSection(
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                                 singleLine = true,
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = AquaAmber,
-                                    unfocusedBorderColor = AquaBorderGlow,
-                                    focusedTextColor = AquaIceText,
-                                    unfocusedTextColor = AquaIceText
+                                    focusedBorderColor = c.amber,
+                                    unfocusedBorderColor = c.borderGlow,
+                                    focusedTextColor = c.textPrimary,
+                                    unfocusedTextColor = c.textPrimary
                                 ),
                                 modifier = Modifier.fillMaxWidth().testTag("send_confirm_pin_input")
                             )
@@ -498,7 +507,7 @@ fun WalletSendSection(
                                 onClick = { coordinator.clearPreparedTx() },
                                 modifier = Modifier.weight(1f).height(48.dp)
                             ) {
-                                Text("Cancel", color = AquaMutedText)
+                                Text("Cancel", color = c.textMuted, maxLines = 1, softWrap = false)
                             }
                             Button(
                                 onClick = {
@@ -513,12 +522,12 @@ fun WalletSendSection(
                                     }
                                 },
                                 enabled = !busy && (!isLocked || !securitySettings.hasPin || confirmPin.length >= 4),
-                                colors = ButtonDefaults.buttonColors(containerColor = AquaCyan, contentColor = AquaAbyss),
+                                colors = ButtonDefaults.buttonColors(containerColor = c.accentCyan, contentColor = c.onAccent),
                                 modifier = Modifier.weight(1.4f).height(48.dp).testTag("send_sign_broadcast_button")
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Sign & Broadcast", fontWeight = FontWeight.Bold)
+                                Text("Sign & Broadcast", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
                         }
 
@@ -540,9 +549,9 @@ fun WalletSendSection(
                                 enabled = !busy,
                                 modifier = Modifier.fillMaxWidth().height(48.dp).testTag("send_biometric_sign_button")
                             ) {
-                                Icon(Icons.Filled.Fingerprint, contentDescription = null, tint = AquaCyan)
+                                Icon(Icons.Filled.Fingerprint, contentDescription = null, tint = c.accentCyan)
                                 Spacer(Modifier.width(6.dp))
-                                Text("Sign & Broadcast with Biometrics", color = AquaCyan)
+                                Text("Sign & Broadcast with Biometrics", color = c.accentCyan)
                             }
                         }
                     }
@@ -554,9 +563,10 @@ fun WalletSendSection(
 
 @Composable
 private fun PreviewLine(label: String, value: String) {
+    val c = AquaTheme.colors
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = AquaMutedText)
-        Text(value, style = MaterialTheme.typography.bodySmall, color = AquaIceText)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+        Text(value, style = MaterialTheme.typography.bodySmall, color = c.textPrimary)
     }
 }
 
@@ -567,40 +577,44 @@ fun WalletReceiveSection(
     onCopyAddress: (String, String) -> Unit,
     onShareAddress: (String, String) -> Unit
 ) {
-    val entries = buildList {
-        if (account.evmAddress.isNotBlank()) add("EVM (ETH / BSC / Polygon / Base / ARB)" to account.evmAddress)
-        if (account.solanaAddress.isNotBlank()) add("Solana (SOL & SPL)" to account.solanaAddress)
-        if (account.bitcoinMainnetAddress.isNotBlank()) add("Bitcoin Mainnet (SegWit)" to account.bitcoinMainnetAddress)
-        if (includeTestnets && account.bitcoinTestnetAddress.isNotBlank()) {
-            add("Bitcoin Testnet4 (SegWit)" to account.bitcoinTestnetAddress)
+    val c = AquaTheme.colors
+    val entries = remember(account, includeTestnets) {
+        buildList {
+            if (account.evmAddress.isNotBlank()) add("EVM (ETH / BSC / Polygon / Base / ARB)" to account.evmAddress)
+            if (account.solanaAddress.isNotBlank()) add("Solana (SOL & SPL)" to account.solanaAddress)
+            if (account.bitcoinMainnetAddress.isNotBlank()) add("Bitcoin Mainnet (SegWit)" to account.bitcoinMainnetAddress)
+            if (includeTestnets && account.bitcoinTestnetAddress.isNotBlank()) {
+                add("Bitcoin Testnet4 (SegWit)" to account.bitcoinTestnetAddress)
+            }
         }
     }
     var selectedIdx by remember(entries.size) { mutableIntStateOf(0) }
+    val current = entries.getOrNull(selectedIdx.coerceIn(0, (entries.lastIndex).coerceAtLeast(0)))
+    val matrix = remember(current?.second) {
+        current?.let { QrCodeGenerator.encode(it.second) }
+    }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(AquaAbyss),
+            .background(Color.Transparent),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        if (entries.isEmpty()) {
+        if (current == null) {
             item {
-                Text("No receiving addresses available on this account.", color = AquaMutedText)
+                Text("No receiving addresses available on this account.", color = c.textMuted)
             }
             return@LazyColumn
         }
 
-        val current = entries[selectedIdx.coerceIn(0, entries.lastIndex)]
-        val matrix = QrCodeGenerator.encode(current.second)
-
         item {
             Card(
-                colors = CardDefaults.cardColors(containerColor = AquaCardSurface),
+                colors = CardDefaults.cardColors(containerColor = c.cardSurface),
                 shape = RoundedCornerShape(20.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, AquaBorderGlow, RoundedCornerShape(20.dp))
+                    .border(1.dp, c.borderGlow, RoundedCornerShape(20.dp))
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -611,20 +625,22 @@ fun WalletReceiveSection(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.QrCode2, contentDescription = null, tint = AquaCyan)
+                        Icon(Icons.Filled.QrCode2, contentDescription = null, tint = c.accentCyan)
                         Spacer(Modifier.width(8.dp))
-                        Text("Receive Multi-Chain Assets", style = MaterialTheme.typography.titleMedium, color = AquaIceText)
+                        Text("Receive Multi-Chain Assets", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                     }
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         entries.forEachIndexed { idx, (label, _) ->
                             FilterChip(
                                 selected = selectedIdx == idx,
                                 onClick = { selectedIdx = idx },
-                                label = { Text(label.substringBefore(" (")) },
+                                label = { Text(label.substringBefore(" ("), maxLines = 1, softWrap = false) },
                                 modifier = Modifier.testTag("receive_chain_chip_$idx")
                             )
                         }
@@ -633,7 +649,7 @@ fun WalletReceiveSection(
                     Text(
                         text = current.first,
                         style = MaterialTheme.typography.labelLarge,
-                        color = AquaTeal
+                        color = c.accentTeal
                     )
 
                     if (matrix != null) {
@@ -650,11 +666,11 @@ fun WalletReceiveSection(
                                 val n = matrix.size
                                 val cell = size.minDimension / n
                                 for (r in 0 until n) {
-                                    for (c in 0 until n) {
-                                        if (matrix[r][c]) {
+                                    for (col in 0 until n) {
+                                        if (matrix[r][col]) {
                                             drawRect(
                                                 color = Color.Black,
-                                                topLeft = Offset(c * cell, r * cell),
+                                                topLeft = Offset(col * cell, r * cell),
                                                 size = Size(cell + 0.5f, cell + 0.5f)
                                             )
                                         }
@@ -662,17 +678,30 @@ fun WalletReceiveSection(
                                 }
                             }
                         }
+                    } else {
+                        Surface(
+                            color = c.deepSurface,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "QR preview unavailable; copy the address below.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.amber,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
                     }
 
                     Surface(
-                        color = AquaDeepSurface,
+                        color = c.deepSurface,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = current.second,
                             style = MaterialTheme.typography.bodySmall,
-                            color = AquaIceText,
+                            color = c.textPrimary,
                             modifier = Modifier.padding(12.dp).testTag("receive_selected_address")
                         )
                     }
@@ -683,20 +712,20 @@ fun WalletReceiveSection(
                     ) {
                         Button(
                             onClick = { onCopyAddress(current.first, current.second) },
-                            colors = ButtonDefaults.buttonColors(containerColor = AquaCyan, contentColor = AquaAbyss),
+                            colors = ButtonDefaults.buttonColors(containerColor = c.accentCyan, contentColor = c.onAccent),
                             modifier = Modifier.weight(1f).height(48.dp).testTag("receive_copy_button")
                         ) {
                             Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Copy Address", fontWeight = FontWeight.Bold)
+                            Text("Copy Address", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         }
                         OutlinedButton(
                             onClick = { onShareAddress(current.first, current.second) },
                             modifier = Modifier.weight(1f).height(48.dp).testTag("receive_share_button")
                         ) {
-                            Icon(Icons.Filled.Share, contentDescription = null, tint = AquaCyan, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Filled.Share, contentDescription = null, tint = c.accentCyan, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Share", color = AquaCyan)
+                            Text("Share", color = c.accentCyan, maxLines = 1, softWrap = false)
                         }
                     }
                 }

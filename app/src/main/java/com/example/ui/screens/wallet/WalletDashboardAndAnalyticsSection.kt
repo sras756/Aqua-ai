@@ -55,18 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.AquaAdaptiveContainer
-import com.example.ui.theme.AquaAbyss
-import com.example.ui.theme.AquaAmber
-import com.example.ui.theme.AquaAzure
-import com.example.ui.theme.AquaBorderGlow
-import com.example.ui.theme.AquaCardSurface
-import com.example.ui.theme.AquaCoralError
-import com.example.ui.theme.AquaCyan
-import com.example.ui.theme.AquaDeepSurface
-import com.example.ui.theme.AquaIceText
-import com.example.ui.theme.AquaMintSuccess
-import com.example.ui.theme.AquaMutedText
-import com.example.ui.theme.AquaTeal
+import com.example.ui.theme.AquaTheme
 import com.example.wallet.core.AssetBalance
 import com.example.wallet.core.DisplayFiatCurrency
 import com.example.wallet.core.MarketSparklineData
@@ -74,16 +63,6 @@ import com.example.wallet.core.PortfolioSummary
 import com.example.wallet.core.WalletAccountInfo
 import com.example.wallet.core.WalletMetadata
 import java.util.Locale
-
-private val CHART_PALETTE = listOf(
-    AquaCyan,
-    AquaTeal,
-    AquaAzure,
-    AquaAmber,
-    AquaMintSuccess,
-    Color(0xFF9C7AFF),
-    Color(0xFFFF7EB6)
-)
 
 @Composable
 fun WalletDashboardAndAnalyticsSection(
@@ -104,6 +83,16 @@ fun WalletDashboardAndAnalyticsSection(
     onOpenScanner: () -> Unit,
     onOpenBackupSecurity: () -> Unit
 ) {
+    val c = AquaTheme.colors
+    val chartPalette = listOf(
+        c.accentCyan,
+        c.accentTeal,
+        c.accentAzure,
+        c.amber,
+        c.success,
+        Color(0xFF9C7AFF),
+        Color(0xFFFF7EB6)
+    )
     val chainTotals = portfolio?.chainTotalsUsd?.entries
         ?.filter { it.value > 0.0 }
         ?.sortedByDescending { it.value }
@@ -113,34 +102,34 @@ fun WalletDashboardAndAnalyticsSection(
     AquaAdaptiveContainer(
         modifier = Modifier
             .fillMaxSize()
-            .background(AquaAbyss)
+            .background(Color.Transparent)
     ) { spec ->
         val showBackupBanner = !walletMeta.backupVerified && !walletMeta.isWatchOnly
         val warnings = portfolio?.warnings.orEmpty()
 
         val backupBanner: @Composable () -> Unit = {
             Surface(
-                color = AquaAmber.copy(alpha = 0.14f),
+                color = c.amber.copy(alpha = 0.14f),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, AquaAmber, RoundedCornerShape(14.dp))
+                    .border(1.dp, c.amber, RoundedCornerShape(14.dp))
                     .clickable { onOpenBackupSecurity() }
                     .padding(12.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Warning, contentDescription = null, tint = AquaAmber)
+                    Icon(Icons.Filled.Warning, contentDescription = null, tint = c.amber)
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             "Backup Verification Pending",
                             style = MaterialTheme.typography.labelLarge,
-                            color = AquaAmber
+                            color = c.amber
                         )
                         Text(
                             "Tap to verify your ${walletMeta.wordCount}-word recovery phrase in Security Center.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = AquaIceText
+                            color = c.textPrimary
                         )
                     }
                 }
@@ -149,11 +138,11 @@ fun WalletDashboardAndAnalyticsSection(
 
         val heroPortfolioCard: @Composable () -> Unit = {
             Card(
-                colors = CardDefaults.cardColors(containerColor = AquaCardSurface),
+                colors = CardDefaults.cardColors(containerColor = c.cardSurface),
                 shape = RoundedCornerShape(22.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, AquaCyan.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
+                    .border(1.dp, c.accentCyan.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
@@ -164,20 +153,20 @@ fun WalletDashboardAndAnalyticsSection(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "TOTAL PORTFOLIO",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = AquaCyan
+                                color = c.accentCyan
                             )
                             Text(
                                 text = "${walletMeta.label} • ${account.label}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = AquaMutedText
+                                color = c.textMuted
                             )
                         }
                         if (busy) {
-                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = AquaCyan)
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = c.accentCyan)
                         }
                     }
 
@@ -190,7 +179,7 @@ fun WalletDashboardAndAnalyticsSection(
                     Text(
                         text = totalUsdText,
                         style = MaterialTheme.typography.headlineMedium,
-                        color = AquaIceText,
+                        color = c.textPrimary,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.testTag("wallet_total_portfolio_value")
                     )
@@ -205,11 +194,11 @@ fun WalletDashboardAndAnalyticsSection(
                             FilterChip(
                                 selected = displayCurrency == curr,
                                 onClick = { onSelectCurrency(curr) },
-                                label = { Text(curr.code) },
+                                label = { Text(curr.code, maxLines = 1, softWrap = false) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = AquaCyan.copy(alpha = 0.22f),
-                                    selectedLabelColor = AquaCyan,
-                                    labelColor = AquaMutedText
+                                    selectedContainerColor = c.accentCyan.copy(alpha = 0.22f),
+                                    selectedLabelColor = c.accentCyan,
+                                    labelColor = c.textMuted
                                 ),
                                 modifier = Modifier.testTag("currency_chip_${curr.code}")
                             )
@@ -219,13 +208,13 @@ fun WalletDashboardAndAnalyticsSection(
                     portfolio?.weighted24hChangePct?.let { delta ->
                         val positive = delta >= 0.0
                         Surface(
-                            color = (if (positive) AquaMintSuccess else AquaCoralError).copy(alpha = 0.16f),
+                            color = (if (positive) c.success else c.error).copy(alpha = 0.16f),
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text(
                                 text = "24h Portfolio Delta: ${if (positive) "+" else ""}${"%.2f".format(Locale.US, delta)}%",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (positive) AquaMintSuccess else AquaCoralError,
+                                color = if (positive) c.success else c.error,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
@@ -238,7 +227,7 @@ fun WalletDashboardAndAnalyticsSection(
                     ) {
                         Button(
                             onClick = { onNavigateToSend(null, null) },
-                            colors = ButtonDefaults.buttonColors(containerColor = AquaCyan, contentColor = AquaAbyss),
+                            colors = ButtonDefaults.buttonColors(containerColor = c.accentCyan, contentColor = c.onAccent),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
@@ -246,7 +235,7 @@ fun WalletDashboardAndAnalyticsSection(
                         ) {
                             Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Send", fontWeight = FontWeight.Bold)
+                            Text("Send", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         }
                         OutlinedButton(
                             onClick = onNavigateToReceive,
@@ -255,9 +244,9 @@ fun WalletDashboardAndAnalyticsSection(
                                 .height(48.dp)
                                 .testTag("quick_action_receive")
                         ) {
-                            Icon(Icons.Filled.QrCode2, contentDescription = null, tint = AquaCyan, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Filled.QrCode2, contentDescription = null, tint = c.accentCyan, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Receive", color = AquaCyan)
+                            Text("Receive", color = c.accentCyan, maxLines = 1, softWrap = false)
                         }
                     }
                     Row(
@@ -271,9 +260,9 @@ fun WalletDashboardAndAnalyticsSection(
                                 .height(48.dp)
                                 .testTag("quick_action_scan_qr")
                         ) {
-                            Icon(Icons.Filled.QrCodeScanner, contentDescription = null, tint = AquaTeal, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Filled.QrCodeScanner, contentDescription = null, tint = c.accentTeal, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Scan QR", color = AquaTeal)
+                            Text("Scan QR", color = c.accentTeal, maxLines = 1, softWrap = false)
                         }
                         OutlinedButton(
                             onClick = onRefresh,
@@ -283,9 +272,9 @@ fun WalletDashboardAndAnalyticsSection(
                                 .height(48.dp)
                                 .testTag("quick_action_refresh")
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = null, tint = AquaIceText, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Filled.Refresh, contentDescription = null, tint = c.textPrimary, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Refresh", color = AquaIceText)
+                            Text("Refresh", color = c.textPrimary, maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -295,20 +284,20 @@ fun WalletDashboardAndAnalyticsSection(
         val chainAllocationCard: @Composable () -> Unit = {
             val grandTotal = chainTotals.sumOf { it.value }.coerceAtLeast(1e-9)
             Card(
-                colors = CardDefaults.cardColors(containerColor = AquaDeepSurface),
+                colors = CardDefaults.cardColors(containerColor = c.deepSurface),
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, AquaBorderGlow, RoundedCornerShape(18.dp))
+                    .border(1.dp, c.borderGlow, RoundedCornerShape(18.dp))
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.PieChart, contentDescription = null, tint = AquaTeal)
+                        Icon(Icons.Filled.PieChart, contentDescription = null, tint = c.accentTeal)
                         Spacer(Modifier.width(8.dp))
-                        Text("Chain Allocation Analytics", style = MaterialTheme.typography.titleMedium, color = AquaIceText)
+                        Text("Chain Allocation Analytics", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -321,7 +310,7 @@ fun WalletDashboardAndAnalyticsSection(
                             chainTotals.forEachIndexed { idx, entry ->
                                 val sweep = ((entry.value / grandTotal) * 360.0).toFloat()
                                 drawArc(
-                                    color = CHART_PALETTE[idx % CHART_PALETTE.size],
+                                    color = chartPalette[idx % chartPalette.size],
                                     startAngle = startAngle,
                                     sweepAngle = (sweep - 2f).coerceAtLeast(1f),
                                     useCenter = false,
@@ -340,13 +329,13 @@ fun WalletDashboardAndAnalyticsSection(
                                     Box(
                                         modifier = Modifier
                                             .size(10.dp)
-                                            .background(CHART_PALETTE[idx % CHART_PALETTE.size], CircleShape)
+                                            .background(chartPalette[idx % chartPalette.size], CircleShape)
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     Text(
                                         text = "$chain: ${"%.1f".format(Locale.US, pct)}% (${displayCurrency.symbol}${"%,.2f".format(Locale.US, usd * fiatRateFromUsd)})",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = AquaIceText
+                                        color = c.textPrimary
                                     )
                                 }
                             }
@@ -358,16 +347,16 @@ fun WalletDashboardAndAnalyticsSection(
 
         val warningsCard: @Composable () -> Unit = {
             Surface(
-                color = AquaCardSurface,
+                color = c.cardSurface,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, AquaAmber.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                    .border(1.dp, c.amber.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Live RPC Warnings", style = MaterialTheme.typography.labelLarge, color = AquaAmber)
+                    Text("Live RPC Warnings", style = MaterialTheme.typography.labelLarge, color = c.amber)
                     warnings.forEach { w ->
-                        Text("• $w", style = MaterialTheme.typography.bodySmall, color = AquaMutedText)
+                        Text("• $w", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                     }
                 }
             }
@@ -375,7 +364,7 @@ fun WalletDashboardAndAnalyticsSection(
 
         val emptyAssetsCard: @Composable () -> Unit = {
             Card(
-                colors = CardDefaults.cardColors(containerColor = AquaCardSurface),
+                colors = CardDefaults.cardColors(containerColor = c.cardSurface),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -383,12 +372,12 @@ fun WalletDashboardAndAnalyticsSection(
                     Text(
                         text = if (busy) "Querying live blockchain RPC endpoints..." else "No balance snapshot fetched yet.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = AquaIceText
+                        color = c.textPrimary
                     )
                     Text(
                         text = "Tap Refresh above to fetch real-time balances across Ethereum, BNB Smart Chain, Polygon, Base, Arbitrum, Solana, and Bitcoin.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = AquaMutedText
+                        color = c.textMuted
                     )
                 }
             }
@@ -434,7 +423,7 @@ fun WalletDashboardAndAnalyticsSection(
                         Text(
                             text = "MY MULTI-CHAIN ASSETS (${assets.size})",
                             style = MaterialTheme.typography.labelMedium,
-                            color = AquaCyan
+                            color = c.accentCyan
                         )
                     }
                     if (assets.isEmpty()) {
@@ -514,7 +503,7 @@ fun WalletDashboardAndAnalyticsSection(
                         Text(
                             text = "MY MULTI-CHAIN ASSETS",
                             style = MaterialTheme.typography.labelMedium,
-                            color = AquaCyan
+                            color = c.accentCyan
                         )
                     }
                     if (assets.isEmpty()) {
@@ -542,12 +531,13 @@ private fun AssetRowCard(
     fiatRateFromUsd: Double,
     onClick: () -> Unit
 ) {
+    val c = AquaTheme.colors
     Card(
-        colors = CardDefaults.cardColors(containerColor = AquaCardSurface),
+        colors = CardDefaults.cardColors(containerColor = c.cardSurface),
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AquaBorderGlow, RoundedCornerShape(16.dp))
+            .border(1.dp, c.borderGlow, RoundedCornerShape(16.dp))
             .clickable { onClick() }
             .testTag("asset_row_${asset.token.id}")
     ) {
@@ -563,18 +553,18 @@ private fun AssetRowCard(
                     Text(
                         text = asset.token.symbol,
                         style = MaterialTheme.typography.titleMedium,
-                        color = AquaIceText,
+                        color = c.textPrimary,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(Modifier.width(8.dp))
                     Surface(
-                        color = AquaDeepSurface,
+                        color = c.deepSurface,
                         shape = RoundedCornerShape(6.dp)
                     ) {
                         Text(
                             text = asset.token.networkId.replace("_", " ").uppercase(),
                             style = MaterialTheme.typography.labelSmall,
-                            color = AquaTeal,
+                            color = c.accentTeal,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
@@ -582,7 +572,7 @@ private fun AssetRowCard(
                 Text(
                     text = asset.token.name,
                     style = MaterialTheme.typography.bodySmall,
-                    color = AquaMutedText
+                    color = c.textMuted
                 )
                 asset.priceUsd?.let { p ->
                     val chg = asset.change24hPct?.let {
@@ -592,7 +582,7 @@ private fun AssetRowCard(
                     Text(
                         text = "${displayCurrency.symbol}${"%,.4f".format(Locale.US, p * fiatRateFromUsd)}$chg",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if ((asset.change24hPct ?: 0.0) >= 0.0) AquaMintSuccess else AquaCoralError
+                        color = if ((asset.change24hPct ?: 0.0) >= 0.0) c.success else c.error
                     )
                 }
             }
@@ -600,13 +590,13 @@ private fun AssetRowCard(
                 Text(
                     text = asset.displayBalance,
                     style = MaterialTheme.typography.titleSmall,
-                    color = AquaIceText,
+                    color = c.textPrimary,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = asset.valueUsd?.let { "${displayCurrency.symbol}${"%,.2f".format(Locale.US, it * fiatRateFromUsd)}" } ?: "Tap to Send",
                     style = MaterialTheme.typography.labelMedium,
-                    color = AquaCyan
+                    color = c.accentCyan
                 )
             }
         }

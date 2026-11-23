@@ -7,6 +7,7 @@ import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
+import androidx.fragment.app.FragmentActivity
 
 /**
  * Enforces `WindowManager.LayoutParams.FLAG_SECURE` while sensitive wallet, seed phrase,
@@ -17,6 +18,12 @@ object WalletScreenSecurityHelper {
     tailrec fun Context.findActivity(): Activity? = when (this) {
         is Activity -> this
         is ContextWrapper -> baseContext.findActivity()
+        else -> null
+    }
+
+    tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (this) {
+        is FragmentActivity -> this
+        is ContextWrapper -> baseContext.findFragmentActivity()
         else -> null
     }
 

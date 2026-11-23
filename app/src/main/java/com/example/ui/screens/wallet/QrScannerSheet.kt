@@ -23,9 +23,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -57,13 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.example.ui.theme.AquaAbyss
-import com.example.ui.theme.AquaAmber
-import com.example.ui.theme.AquaBorderGlow
-import com.example.ui.theme.AquaCardSurface
-import com.example.ui.theme.AquaCyan
-import com.example.ui.theme.AquaIceText
-import com.example.ui.theme.AquaMutedText
+import com.example.ui.theme.AquaTheme
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
@@ -76,6 +70,7 @@ fun QrScannerSheet(
 ) {
     BackHandler { onDismiss() }
 
+    val c = AquaTheme.colors
     val context = LocalContext.current
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -102,8 +97,8 @@ fun QrScannerSheet(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AquaAbyss)
-            .statusBarsPadding()
+            .background(c.canvas)
+            .imePadding()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -113,12 +108,12 @@ fun QrScannerSheet(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.QrCodeScanner, contentDescription = null, tint = AquaCyan)
+                Icon(Icons.Filled.QrCodeScanner, contentDescription = null, tint = c.accentCyan)
                 Spacer(Modifier.size(8.dp))
                 Text(
                     text = "Scan Wallet / Payment QR",
                     style = MaterialTheme.typography.titleLarge,
-                    color = AquaIceText
+                    color = c.textPrimary
                 )
             }
             IconButton(
@@ -127,7 +122,7 @@ fun QrScannerSheet(
                     .size(48.dp)
                     .testTag("qr_scanner_close_button")
             ) {
-                Icon(Icons.Filled.Close, contentDescription = "Close QR Scanner", tint = AquaIceText)
+                Icon(Icons.Filled.Close, contentDescription = "Close QR Scanner", tint = c.textPrimary)
             }
         }
 
@@ -137,7 +132,7 @@ fun QrScannerSheet(
                     .fillMaxWidth()
                     .weight(1f)
                     .clip(RoundedCornerShape(20.dp))
-                    .border(2.dp, AquaCyan, RoundedCornerShape(20.dp)),
+                    .border(2.dp, c.accentCyan, RoundedCornerShape(20.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 CameraQrPreview(
@@ -152,19 +147,19 @@ fun QrScannerSheet(
                 Box(
                     modifier = Modifier
                         .size(220.dp)
-                        .border(2.dp, AquaCyan.copy(alpha = 0.85f), RoundedCornerShape(16.dp))
+                        .border(2.dp, c.accentCyan.copy(alpha = 0.85f), RoundedCornerShape(16.dp))
                 )
             }
             scannerError?.let { err ->
-                Text(err, color = AquaAmber, style = MaterialTheme.typography.bodySmall)
+                Text(err, color = c.amber, style = MaterialTheme.typography.bodySmall)
             }
         } else {
             Card(
-                colors = CardDefaults.cardColors(containerColor = AquaCardSurface),
+                colors = CardDefaults.cardColors(containerColor = c.cardSurface),
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, AquaAmber.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                    .border(1.dp, c.amber.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -173,16 +168,16 @@ fun QrScannerSheet(
                     Text(
                         text = "Camera Permission Required",
                         style = MaterialTheme.typography.titleMedium,
-                        color = AquaIceText
+                        color = c.textPrimary
                     )
                     Text(
                         text = "Grant Camera permission to scan EIP-681, Solana Pay, or Bitcoin BIP-21 QR codes live, or paste an address/URI manually below.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = AquaMutedText
+                        color = c.textMuted
                     )
                     Button(
                         onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                        colors = ButtonDefaults.buttonColors(containerColor = AquaCyan, contentColor = AquaAbyss),
+                        colors = ButtonDefaults.buttonColors(containerColor = c.accentCyan, contentColor = c.onAccent),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
@@ -196,11 +191,11 @@ fun QrScannerSheet(
 
         // Manual fallback URI / address input
         Card(
-            colors = CardDefaults.cardColors(containerColor = AquaCardSurface),
+            colors = CardDefaults.cardColors(containerColor = c.cardSurface),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, AquaBorderGlow, RoundedCornerShape(16.dp))
+                .border(1.dp, c.borderGlow, RoundedCornerShape(16.dp))
         ) {
             Column(
                 modifier = Modifier.padding(14.dp),
@@ -209,7 +204,7 @@ fun QrScannerSheet(
                 Text(
                     text = "Or Paste Address / Payment URI",
                     style = MaterialTheme.typography.labelLarge,
-                    color = AquaCyan
+                    color = c.accentCyan
                 )
                 OutlinedTextField(
                     value = manualUriInput,
@@ -217,10 +212,10 @@ fun QrScannerSheet(
                     label = { Text("ethereum:0x..., bitcoin:bc1..., solana:...") },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = AquaCyan,
-                        unfocusedBorderColor = AquaBorderGlow,
-                        focusedTextColor = AquaIceText,
-                        unfocusedTextColor = AquaIceText
+                        focusedBorderColor = c.accentCyan,
+                        unfocusedBorderColor = c.borderGlow,
+                        focusedTextColor = c.textPrimary,
+                        unfocusedTextColor = c.textPrimary
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -234,7 +229,7 @@ fun QrScannerSheet(
                         .height(48.dp)
                         .testTag("qr_apply_manual_uri_button")
                 ) {
-                    Text("Parse & Fill Recipient", color = AquaCyan)
+                    Text("Parse & Fill Recipient", color = c.accentCyan)
                 }
             }
         }

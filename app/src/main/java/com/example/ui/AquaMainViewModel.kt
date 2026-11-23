@@ -1993,7 +1993,9 @@ class AquaMainViewModel(
         if (firestoreError == null && error is CancellationException) throw error
         val root = firestoreError ?: error
         Log.w("AquaMainVM", "Error observing $source", root)
-        _bannerMessage.value = root.localizedMessage ?: "Failed to sync $source"
+        if (root !is SecurityException) {
+            _bannerMessage.value = root.localizedMessage ?: "Failed to sync $source"
+        }
     }
 
     override fun onCleared() {
