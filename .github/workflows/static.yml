@@ -28,7 +28,7 @@ jobs:
         run: |
           mkdir -p _site/public/branding
           touch _site/.nojekyll
-          cp index.html privacy.html terms.html _site/
+          cp index.html privacy.html terms.html aqua-auth.js _site/
           cp -r public/branding/* _site/public/branding/
       - name: Setup Pages
         uses: actions/configure-pages@v5

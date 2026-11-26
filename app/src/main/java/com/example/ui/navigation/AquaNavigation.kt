@@ -93,11 +93,13 @@ import com.example.data.repository.FileImportRepository
 import com.example.data.repository.GoogleDriveHistoryRepository
 import com.example.device.AndroidDeviceController
 import com.example.ui.AquaMainViewModel
+import com.example.ui.auth.AquaAccountLockManager
 import com.example.ui.components.AiSetupSheet
 import com.example.ui.components.AquaAdaptiveContainer
 import com.example.ui.components.AuthorizationModal
 import com.example.ui.components.CommandPaletteSheet
 import com.example.ui.screens.AquaEcosystemHubScreen
+import com.example.ui.screens.AquaLockScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BrowserScreen
 import com.example.ui.screens.DriveVaultScreen
@@ -201,15 +203,30 @@ fun AquaRootApp(
         }
     } else {
         key(user.uid) {
-            AuthenticatedAquaShell(
-                userId = user.uid,
-                sharedUris = sharedUris,
-                onConsumeSharedUris = onConsumeSharedUris,
-                wakeCommand = wakeCommand,
-                onConsumeWakeCommand = onConsumeWakeCommand,
-                browserQuery = browserQuery,
-                onConsumeBrowserQuery = onConsumeBrowserQuery
-            )
+            val lockManager = remember(appContext) { AquaAccountLockManager(appContext) }
+            val authUiState by AquaAccountLockManager.authUiState.collectAsStateWithLifecycle()
+            LaunchedEffect(user.uid) {
+                lockManager.syncSessionOnLaunch(user.uid)
+            }
+            if (authUiState.appLockEnabled && authUiState.sessionLocked) {
+                AquaAiTheme(darkThemeMode = "aqua_abyss") {
+                    AquaLockScreen(
+                        uid = user.uid,
+                        userEmail = user.email.orEmpty(),
+                        authState = authUiState
+                    )
+                }
+            } else {
+                AuthenticatedAquaShell(
+                    userId = user.uid,
+                    sharedUris = sharedUris,
+                    onConsumeSharedUris = onConsumeSharedUris,
+                    wakeCommand = wakeCommand,
+                    onConsumeWakeCommand = onConsumeWakeCommand,
+                    browserQuery = browserQuery,
+                    onConsumeBrowserQuery = onConsumeBrowserQuery
+                )
+            }
         }
     }
 }

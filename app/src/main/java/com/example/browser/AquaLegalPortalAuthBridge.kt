@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import com.example.ui.auth.AquaAccountLockManager
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import org.json.JSONObject
@@ -16,6 +17,7 @@ import org.json.JSONObject
  */
 class AquaLegalPortalAuthBridge(
     private val onRequestNativeSignIn: () -> Unit,
+    private val onRequestNativeSignOut: () -> Unit = {},
     private val onOpenExternal: (String) -> Unit = {}
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -41,6 +43,12 @@ class AquaLegalPortalAuthBridge(
     fun requestNativeGoogleSignIn() {
         if (!isTrustedAquaPortalUrl(verifiedPortalUrl)) return
         mainHandler.post { onRequestNativeSignIn() }
+    }
+
+    @JavascriptInterface
+    fun requestNativeSignOut() {
+        if (!isTrustedAquaPortalUrl(verifiedPortalUrl)) return
+        mainHandler.post { onRequestNativeSignOut() }
     }
 
     @JavascriptInterface
@@ -93,9 +101,11 @@ class AquaLegalPortalAuthBridge(
             if (email.isBlank()) return "{}"
             return JSONObject().apply {
                 put("sub", user.uid)
+                put("aquaId", AquaAccountLockManager.deriveAquaId(user.uid))
                 put("name", user.displayName?.takeIf { it.isNotBlank() } ?: email.substringBefore('@'))
                 put("email", email)
                 put("picture", user.photoUrl?.toString().orEmpty())
+                put("authSystem", "Aqua AI Identity • Firebase + Google")
             }.toString()
         }
 

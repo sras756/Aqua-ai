@@ -1,5 +1,7 @@
 package com.example.ui.screens.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,73 +17,400 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.UserSettings
 import com.example.domain.AgeTier
 import com.example.domain.UserGender
 import com.example.domain.UserProfilePolicy
+import com.example.ui.auth.AquaAccountLockManager
+import com.example.ui.auth.PasscodeVerifyResult
 import com.example.ui.components.AquaGlassCard
 import com.example.ui.components.AquaProfileTierPill
+import com.example.ui.components.AquaStatusPill
 import com.example.ui.theme.AquaTheme
+import com.example.wallet.security.BiometricAuthHelper
 import com.google.firebase.auth.FirebaseUser
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun AccountSignOutCard(
     currentUser: FirebaseUser?,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onCopyAquaId: ((String) -> Unit)? = null
 ) {
     val c = AquaTheme.colors
+    val context = LocalContext.current
+    val uid = currentUser?.uid.orEmpty()
+    val lockManager = remember(context) { AquaAccountLockManager(context) }
+    val authState by AquaAccountLockManager.authUiState.collectAsStateWithLifecycle()
+    val biometricSupported = remember(context) { BiometricAuthHelper.isBiometricAvailable(context) }
+
+    LaunchedEffect(uid) {
+        if (uid.isNotBlank()) lockManager.refreshSharedState(uid)
+    }
+
+    val aquaId = remember(uid, authState.aquaId) {
+        authState.aquaId.ifBlank { AquaAccountLockManager.deriveAquaId(uid) }
+    }
+
+    var showPasscodeDialog by remember { mutableStateOf(false) }
+    var showAuditLog by remember { mutableStateOf(false) }
+    var pinEntry by remember { mutableStateOf("") }
+    var pinConfirm by remember { mutableStateOf("") }
+    var currentPinForDisable by remember { mutableStateOf("") }
+    var dialogMode by remember { mutableStateOf("setup") } // "setup" or "disable"
+    var dialogError by remember { mutableStateOf<String?>(null) }
+
     AquaGlassCard(modifier = Modifier.fillMaxWidth()) {
-        Row(
+        Column(
             modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = currentUser?.displayName ?: "Authenticated Operator",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = c.textPrimary
-                )
-                Text(
-                    text = currentUser?.email ?: (currentUser?.uid ?: ""),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = c.textMuted
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = c.accentCyan)
+                    Column {
+                        Text(
+                            text = currentUser?.displayName ?: "Authenticated Operator",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = c.textPrimary
+                        )
+                        Text(
+                            text = currentUser?.email ?: uid,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.textMuted
+                        )
+                    }
+                }
+                AquaStatusPill(
+                    label = if (authState.appLockEnabled) "LOCK ARMED" else "VERIFIED",
+                    accent = if (authState.appLockEnabled) c.success else c.accentCyan
                 )
             }
-            OutlinedButton(
-                onClick = onSignOut,
+
+            Surface(
+                color = c.elevatedSurface,
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("sign_out_button")
+                    .fillMaxWidth()
+                    .border(1.dp, c.borderGlow, RoundedCornerShape(12.dp))
             ) {
-                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = c.error, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Sign Out", color = c.error)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Aqua AI Identity Passport", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+                        Text(
+                            text = aquaId,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = c.accentCyan,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    if (onCopyAquaId != null) {
+                        IconButton(
+                            onClick = { onCopyAquaId(aquaId) },
+                            modifier = Modifier.testTag("aqua_copy_id_button")
+                        ) {
+                            Icon(Icons.Filled.ContentCopy, contentDescription = "Copy Aqua ID", tint = c.accentCyan, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        dialogMode = "setup"
+                        pinEntry = ""
+                        pinConfirm = ""
+                        dialogError = null
+                        showPasscodeDialog = true
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("aqua_set_passcode_button")
+                ) {
+                    Icon(Icons.Filled.Lock, contentDescription = null, tint = c.accentCyan, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (authState.appLockEnabled) "Change PIN" else "Set Aqua PIN",
+                        color = c.accentCyan
+                    )
+                }
+
+                if (authState.appLockEnabled) {
+                    OutlinedButton(
+                        onClick = { lockManager.lockSession(uid) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("aqua_lock_now_button")
+                    ) {
+                        Icon(Icons.Filled.LockOpen, contentDescription = null, tint = c.amber, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Lock Now", color = c.amber)
+                    }
+                }
+            }
+
+            if (authState.appLockEnabled) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(c.elevatedSurface, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Filled.Fingerprint, contentDescription = null, tint = c.accentTeal, modifier = Modifier.size(20.dp))
+                        Column {
+                            Text("Biometric App Unlock", style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                            Text(
+                                text = if (biometricSupported) "Fingerprint / Face unlock for Aqua AI" else "Hardware biometrics unavailable",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.textMuted
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = authState.biometricEnabled,
+                        enabled = biometricSupported && uid.isNotBlank(),
+                        onCheckedChange = { lockManager.setBiometricEnabled(uid, it) },
+                        modifier = Modifier.testTag("aqua_app_lock_biometric_switch")
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = { showAuditLog = !showAuditLog },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("aqua_auth_audit_toggle_button")
+                ) {
+                    Icon(Icons.Filled.History, contentDescription = null, tint = c.accentTeal, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (showAuditLog) "Hide Auth Log" else "Auth Log (${authState.auditEntries.size})", color = c.accentTeal)
+                }
+
+                if (authState.appLockEnabled) {
+                    OutlinedButton(
+                        onClick = {
+                            dialogMode = "disable"
+                            currentPinForDisable = ""
+                            dialogError = null
+                            showPasscodeDialog = true
+                        },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("aqua_disable_passcode_button")
+                    ) {
+                        Text("Disable Lock", color = c.textMuted)
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = onSignOut,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("sign_out_button")
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = c.error, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Sign Out", color = c.error)
+                }
+            }
+
+            if (showAuditLog) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(c.elevatedSurface, RoundedCornerShape(12.dp))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (authState.auditEntries.isEmpty()) {
+                        Text("No auth events recorded yet.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                    } else {
+                        authState.auditEntries.take(5).forEach { entry ->
+                            val timeStr = remember(entry.timestampMs) {
+                                SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(entry.timestampMs))
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(entry.action, style = MaterialTheme.typography.labelMedium, color = c.textPrimary)
+                                    Text(entry.detail, style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+                                }
+                                Text(timeStr, style = MaterialTheme.typography.labelSmall, color = c.accentCyan)
+                            }
+                        }
+                    }
+                }
             }
         }
+    }
+
+    if (showPasscodeDialog && uid.isNotBlank()) {
+        AlertDialog(
+            onDismissRequest = { showPasscodeDialog = false },
+            title = {
+                Text(
+                    if (dialogMode == "disable") "Disable Aqua App Lock"
+                    else if (authState.appLockEnabled) "Change 6-Digit Aqua Passcode"
+                    else "Enable Aqua App Lock"
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (dialogMode == "disable") {
+                        Text(
+                            "Enter your current 6-digit Aqua Passcode to disable app lock.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        OutlinedTextField(
+                            value = currentPinForDisable,
+                            onValueChange = { currentPinForDisable = it.filter { ch -> ch.isDigit() }.take(6) },
+                            label = { Text("Current 6-Digit Passcode") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        Text(
+                            "Passcodes are PBKDF2-HMAC-SHA256 salted & hashed locally. You can always sign out & re-verify with Google if forgotten.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        OutlinedTextField(
+                            value = pinEntry,
+                            onValueChange = { pinEntry = it.filter { ch -> ch.isDigit() }.take(6) },
+                            label = { Text("New 6-Digit Passcode") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = pinConfirm,
+                            onValueChange = { pinConfirm = it.filter { ch -> ch.isDigit() }.take(6) },
+                            label = { Text("Confirm 6-Digit Passcode") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    dialogError?.let { err ->
+                        Text(err, color = c.error, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (dialogMode == "disable") {
+                            when (val res = lockManager.verifyPasscode(uid, currentPinForDisable)) {
+                                PasscodeVerifyResult.Success -> {
+                                    lockManager.disablePasscode(uid)
+                                    showPasscodeDialog = false
+                                }
+                                is PasscodeVerifyResult.Invalid -> {
+                                    dialogError = "Incorrect passcode (${res.remainingAttempts} left)"
+                                }
+                                is PasscodeVerifyResult.LockedOut -> {
+                                    dialogError = "Cooldown active (${res.retryAfterSeconds}s)"
+                                }
+                                PasscodeVerifyResult.NotConfigured -> showPasscodeDialog = false
+                            }
+                        } else {
+                            if (!lockManager.isValidPasscodeFormat(pinEntry)) {
+                                dialogError = "Enter exactly 6 digits."
+                            } else if (pinEntry != pinConfirm) {
+                                dialogError = "Passcodes do not match."
+                            } else {
+                                lockManager.setPasscode(uid, pinEntry)
+                                showPasscodeDialog = false
+                            }
+                        }
+                    }
+                ) {
+                    Text(if (dialogMode == "disable") "Disable" else "Save Passcode")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPasscodeDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 

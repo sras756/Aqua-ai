@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.Image
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -24,16 +27,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,14 +65,18 @@ import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.ui.auth.attemptAutoSignIn
+import com.example.ui.auth.inspectAuthReadiness
 import com.example.ui.auth.onGoogleSignInClicked
 import com.example.ui.components.AquaAdaptiveContainer
 import com.example.ui.components.AquaAnimatedEntrance
 import com.example.ui.components.AquaBackdropBox
 import com.example.ui.components.AquaGlassCard
+import com.example.ui.components.AquaStatusPill
 import com.example.ui.components.AquaStatusPulseDot
 import com.example.ui.components.aquaPressScale
 import com.example.ui.theme.AquaTheme
+
+private const val AQUA_PORTAL_URL = "https://sras756.github.io/Aqua-ai/"
 
 @Composable
 fun AuthScreen(
@@ -75,6 +86,7 @@ fun AuthScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
+    val readiness = remember(context) { inspectAuthReadiness(context) }
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -161,7 +173,7 @@ fun AuthScreen(
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = "ANDROID AUTONOMOUS CORE",
+                                        text = "AQUA AI IDENTITY SYSTEM",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = c.accentCyan
                                     )
@@ -174,7 +186,7 @@ fun AuthScreen(
                                 color = Color(0xFFEAF6FF)
                             )
                             Text(
-                                text = "Voice Core, Routines, Drive Vault & Multi-Chain Wallet",
+                                text = "Unified App & Web Auth • Passcode Vault • Multi-Chain Wallet",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color(0xFFB4D0E8)
                             )
@@ -187,28 +199,59 @@ fun AuthScreen(
                 Column(
                     modifier = colModifier,
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     AquaAnimatedEntrance(index = 1) {
                         AquaGlassCard(modifier = Modifier.fillMaxWidth()) {
                             Column(
-                                modifier = Modifier.padding(20.dp),
+                                modifier = Modifier.padding(18.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (readiness.firebaseInitialized && readiness.webClientConfigured) {
+                                                Icons.Filled.CheckCircle
+                                            } else {
+                                                Icons.Filled.WarningAmber
+                                            },
+                                            contentDescription = null,
+                                            tint = if (readiness.firebaseInitialized && readiness.webClientConfigured) c.success else c.amber,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = readiness.statusSummary,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = c.textPrimary
+                                        )
+                                    }
+                                    AquaStatusPill(
+                                        label = if (readiness.firebaseInitialized) "ZERO-TRUST" else "SETUP",
+                                        accent = if (readiness.firebaseInitialized) c.accentCyan else c.amber
+                                    )
+                                }
                                 SecurityFeatureRow(
                                     icon = Icons.Filled.Shield,
-                                    title = "Zero-Trust Cloud & Age 13+ Policy",
-                                    subtitle = "Conversations, age-tiered guardrails (13–17 Teen Mode / 18+), and skills sync privately to your Google account."
-                                )
-                                SecurityFeatureRow(
-                                    icon = Icons.Filled.Memory,
-                                    title = "Multi-Persona Gemini & ElevenLabs",
-                                    subtitle = "Adaptive personas, Gemini Live voice, optional ElevenLabs Voice ID, & Google AI Studio BYOK."
+                                    title = "Firebase & Google Credential Gate",
+                                    subtitle = "Per-UID isolated Firestore storage with Age 13+ & Teen guardrails verified on sign-in."
                                 )
                                 SecurityFeatureRow(
                                     icon = Icons.Filled.Lock,
-                                    title = "Self-Custodial & Action Gate",
-                                    subtitle = "Android Keystore AES-256-GCM vault; financial & external writes always require modal consent."
+                                    title = "Aqua Passcode & Biometric Lock",
+                                    subtitle = "Optional PBKDF2-HMAC-SHA256 6-digit app passcode & hardware biometrics in Settings."
+                                )
+                                SecurityFeatureRow(
+                                    icon = Icons.Filled.Memory,
+                                    title = "Unified Website & App Portal Sync",
+                                    subtitle = "Syncs your Aqua ID and Privacy/Terms acceptance across the app & web trust portal."
                                 )
                             }
                         }
@@ -236,7 +279,7 @@ fun AuthScreen(
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Button(
                                 onClick = {
@@ -293,8 +336,33 @@ fun AuthScreen(
                                 }
                             }
 
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(AQUA_PORTAL_URL)).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                        context.startActivity(intent)
+                                    }
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("auth_open_portal_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                    contentDescription = null,
+                                    tint = c.accentTeal,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text("Open Aqua Web Auth & Trust Portal", color = c.accentTeal)
+                            }
+
                             Text(
-                                text = "Eligible for ages 13+ • Protected by Google Play & Zero-Trust Firestore rules",
+                                text = "Eligible for ages 13+ • Protected by Firebase Auth & Zero-Trust Firestore rules",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = c.textMuted,
                                 textAlign = TextAlign.Center

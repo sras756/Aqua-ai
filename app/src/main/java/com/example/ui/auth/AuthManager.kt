@@ -8,11 +8,13 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import com.example.security.GoogleSignatureVerifier
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +25,36 @@ import kotlinx.coroutines.withContext
 
 private const val TAG = "AquaAuth"
 
+data class AquaAuthReadiness(
+    val firebaseInitialized: Boolean,
+    val webClientConfigured: Boolean,
+    val playServicesAvailable: Boolean,
+    val signatureVerified: Boolean,
+    val statusSummary: String
+)
+
+fun inspectAuthReadiness(context: Context): AquaAuthReadiness {
+    val appCtx = context.applicationContext ?: context
+    val firebaseOk = FirebaseApp.getApps(appCtx).isNotEmpty()
+    val sigReport = runCatching { GoogleSignatureVerifier.verifyAppSignature(appCtx) }.getOrNull()
+    val clientConfigured = sigReport?.webClientIdConfigured ?: (defaultWebClientId(appCtx) != null)
+    val playServicesOk = sigReport?.playServicesAvailable ?: false
+    val sigOk = sigReport?.sha1MatchesRegisteredOAuth ?: false
+
+    val summary = when {
+        firebaseOk && clientConfigured && playServicesOk -> "Firebase Auth & Google Credential Manager Ready"
+        firebaseOk && clientConfigured -> "Firebase Configured • Play Services Required"
+        else -> "Firebase Auth Configuration Incomplete"
+    }
+    return AquaAuthReadiness(
+        firebaseInitialized = firebaseOk,
+        webClientConfigured = clientConfigured,
+        playServicesAvailable = playServicesOk,
+        signatureVerified = sigOk,
+        statusSummary = summary
+    )
+}
+
 fun attemptAutoSignIn(
     context: Context,
     credentialManager: CredentialManager,
@@ -30,7 +62,13 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope
 ) {
-    if (Firebase.auth.currentUser != null) {
+    if (FirebaseApp.getApps(context.applicationContext ?: context).isEmpty()) {
+        onUnauthenticated()
+        return
+    }
+    val existing = runCatching { Firebase.auth.currentUser }.getOrNull()
+    if (existing != null) {
+        AquaAccountLockManager(context).syncSessionOnLaunch(existing.uid)
         onAuthSuccess()
         return
     }
@@ -57,7 +95,10 @@ fun attemptAutoSignIn(
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
                 val authCredential = GoogleAuthProvider.getCredential(googleIdToken, null)
-                Firebase.auth.signInWithCredential(authCredential).await()
+                val authResult = Firebase.auth.signInWithCredential(authCredential).await()
+                authResult.user?.uid?.let { uid ->
+                    AquaAccountLockManager(context).markFreshSignInUnlocked(uid, "Google Auto Sign-In")
+                }
                 onAuthSuccess()
             } else {
                 onUnauthenticated()
@@ -95,7 +136,10 @@ fun onGoogleSignInClicked(
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
                 val authCredential = GoogleAuthProvider.getCredential(googleIdToken, null)
-                Firebase.auth.signInWithCredential(authCredential).await()
+                val authResult = Firebase.auth.signInWithCredential(authCredential).await()
+                authResult.user?.uid?.let { uid ->
+                    AquaAccountLockManager(context).markFreshSignInUnlocked(uid, "Google Credential Manager")
+                }
                 onAuthSuccess()
             } else {
                 onAuthError("Unexpected credential type returned.")
@@ -122,8 +166,10 @@ private fun defaultWebClientId(context: Context): String? {
 fun signOutUser(
     credentialManager: CredentialManager,
     scope: CoroutineScope,
+    context: Context? = null,
     onSignOutComplete: () -> Unit = {}
 ) {
+    val activeUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
     scope.launch {
         withContext(NonCancellable) {
             try {
@@ -131,6 +177,9 @@ fun signOutUser(
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to clear credential state: ${e.message}")
             } finally {
+                if (context != null) {
+                    AquaAccountLockManager(context).clearRuntimeSession(activeUid)
+                }
                 Firebase.auth.signOut()
                 onSignOutComplete()
             }

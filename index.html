@@ -723,12 +723,12 @@
       </div>
     </section>
 
-    <section class="gsi-bar" id="googlePortalAuth" aria-label="Sign in with Google Account Verification">
+    <section class="gsi-bar" id="googlePortalAuth" aria-label="Aqua AI Identity Portal Verification">
       <div class="gsi-user" id="gsiSignedOutInfo">
         <div>
-          <strong style="display:block;font-size:0.96rem;">Sign in with Google — Verify Your Legal Portal Session</strong>
+          <strong style="display:block;font-size:0.96rem;">Aqua AI Identity Portal — Sign In &amp; Legal Verification</strong>
           <span style="font-size:0.84rem;color:var(--muted);">
-            Sign in with Google Identity Services to verify your account email client-side and save timestamped Privacy Policy &amp; Terms acceptance locally.
+            Sign in with Google Identity Services or Aqua Android App to unlock your Aqua ID Passport, Web Vault PIN, Device Passkey, and Privacy/Terms receipt.
           </span>
         </div>
       </div>
@@ -1232,67 +1232,6 @@
         search.addEventListener("input", applyFeatureFilter);
       }
 
-      // Google Identity Services Portal Verification & Local Policy Ack
-      const DEFAULT_CLIENT_ID = "299712147014-amb6enesbfid5ko65b0jir9affnkthrk.apps.googleusercontent.com";
-      const USER_KEY = "aqua_google_user";
-      const ACK_KEY = "aqua_legal_ack";
-      const signedOutEl = document.getElementById("gsiSignedOutInfo");
-      const signedInEl = document.getElementById("gsiSignedInInfo");
-      const avatarEl = document.getElementById("gsiAvatar");
-      const nameEl = document.getElementById("gsiName");
-      const emailEl = document.getElementById("gsiEmail");
-      const mountEl = document.getElementById("gsiButtonMount");
-      const ackBtn = document.getElementById("ackLegalBtn");
-      const ackBadge = document.getElementById("ackStatusBadge");
-      const signOutBtn = document.getElementById("gsiSignOutBtn");
-
-      function decodeGoogleJwt(token) {
-        const parts = (token || "").split(".");
-        if (parts.length < 2) throw new Error("Invalid ID token");
-        const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-        const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
-        const binary = atob(padded);
-        const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-        return JSON.parse(new TextDecoder().decode(bytes));
-      }
-
-      function renderAuthState() {
-        let user = null;
-        try { user = JSON.parse(localStorage.getItem(USER_KEY) || "null"); } catch (_) {}
-        let ack = null;
-        try { ack = JSON.parse(localStorage.getItem(ACK_KEY) || "null"); } catch (_) {}
-
-        if (user && user.email) {
-          signedOutEl.style.display = "none";
-          signedInEl.style.display = "flex";
-          nameEl.textContent = user.name || "Google Account";
-          emailEl.textContent = user.email;
-          if (user.picture) {
-            avatarEl.src = user.picture;
-            avatarEl.style.display = "block";
-          } else {
-            avatarEl.style.display = "none";
-          }
-          mountEl.style.display = "none";
-          signOutBtn.style.display = "inline-flex";
-          if (ack && ack.email === user.email && ack.timestamp) {
-            ackBtn.style.display = "none";
-            ackBadge.style.display = "inline-block";
-            ackBadge.textContent = "✓ Policy Verified • " + ack.timestamp;
-          } else {
-            ackBtn.style.display = "inline-flex";
-            ackBadge.style.display = "none";
-          }
-        } else {
-          signedOutEl.style.display = "flex";
-          signedInEl.style.display = "none";
-          mountEl.style.display = "block";
-          ackBtn.style.display = "none";
-          ackBadge.style.display = "none";
-          signOutBtn.style.display = "none";
-        }
-      }
-
       function escapeHtml(str) {
         return String(str || "")
           .replace(/&/g, "&amp;")
@@ -1620,9 +1559,9 @@
         const transportSecure = protocol === "https:" || protocol === "file:" || host === "localhost" || host === "127.0.0.1";
 
         let user = null;
-        try { user = JSON.parse(localStorage.getItem(USER_KEY) || "null"); } catch (_) {}
+        try { user = JSON.parse(localStorage.getItem("aqua_google_user") || "null"); } catch (_) {}
         let ack = null;
-        try { ack = JSON.parse(localStorage.getItem(ACK_KEY) || "null"); } catch (_) {}
+        try { ack = JSON.parse(localStorage.getItem("aqua_legal_ack") || "null"); } catch (_) {}
         const webAcked = Boolean(user && user.email && ack && ack.email === user.email && ack.timestamp);
 
         const checks = [];
@@ -1796,113 +1735,16 @@
 
       window.addEventListener("resize", () => renderComplianceDashboard());
 
-      if (ackBtn) {
-        ackBtn.addEventListener("click", () => {
-          let user = null;
-          try { user = JSON.parse(localStorage.getItem(USER_KEY) || "null"); } catch (_) {}
-          if (!user) return;
-          const now = new Date().toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-          localStorage.setItem(ACK_KEY, JSON.stringify({ email: user.email, timestamp: now }));
-          renderAuthState();
-          evaluateCompliance();
-        });
-      }
-
-      window.__aquaOnPortalAuthChanged = function () {
-        renderAuthState();
-        evaluateCompliance();
+      window.__aquaOnComplianceReeval = function () {
+        evaluateCompliance(false);
       };
 
-      function renderNativeAndroidSignInButton() {
-        if (!mountEl || mountEl.querySelector("#aquaNativeSignInBtn")) return;
-        mountEl.innerHTML = "";
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.id = "aquaNativeSignInBtn";
-        btn.className = "icon-btn";
-        btn.style.borderColor = "var(--cyan)";
-        btn.style.color = "var(--cyan)";
-        btn.textContent = "G  Sign in with Google (App Verified)";
-        btn.addEventListener("click", () => {
-          if (window.AquaAndroidPortal && window.AquaAndroidPortal.requestNativeGoogleSignIn) {
-            window.AquaAndroidPortal.requestNativeGoogleSignIn();
-          }
-        });
-        mountEl.appendChild(btn);
-      }
-
-      if (signOutBtn) {
-        signOutBtn.addEventListener("click", () => {
-          localStorage.removeItem(USER_KEY);
-          if (window.google && google.accounts && google.accounts.id) {
-            google.accounts.id.disableAutoSelect();
-          }
-          renderAuthState();
-          evaluateCompliance();
-          initGsi();
-        });
-      }
-
-      function initGsi() {
-        if (window.AquaAndroidPortal && typeof window.AquaAndroidPortal.requestNativeGoogleSignIn === "function") {
-          try {
-            const raw = window.AquaAndroidPortal.getSignedInUserJson();
-            const nativeUser = JSON.parse(raw || "{}");
-            if (nativeUser && nativeUser.email) {
-              localStorage.setItem(USER_KEY, JSON.stringify(nativeUser));
-            }
-          } catch (_) {}
-          renderNativeAndroidSignInButton();
-          renderAuthState();
-          evaluateCompliance();
-          return;
-        }
-        if (window.location.protocol === "file:") {
-          if (mountEl && !mountEl.hasChildNodes()) {
-            mountEl.innerHTML = '<span style="font-size:0.78rem;color:var(--muted);">Open public HTTPS portal for Google Sign-In</span>';
-          }
-          renderAuthState();
-          return;
-        }
-        if (window.google && google.accounts && google.accounts.id) {
-          google.accounts.id.initialize({
-            client_id: DEFAULT_CLIENT_ID,
-            ux_mode: "popup",
-            callback: (response) => {
-              try {
-                const payload = decodeGoogleJwt(response.credential);
-                localStorage.setItem(USER_KEY, JSON.stringify({
-                  sub: payload.sub || "",
-                  name: payload.name || "Google User",
-                  email: payload.email || "",
-                  picture: payload.picture || ""
-                }));
-                renderAuthState();
-                evaluateCompliance();
-              } catch (e) {
-                console.error("Failed to decode Google credential", e);
-              }
-            }
-          });
-          mountEl.innerHTML = "";
-          google.accounts.id.renderButton(mountEl, {
-            theme: root.getAttribute("data-theme") === "light" ? "outline" : "filled_black",
-            size: "large",
-            shape: "pill",
-            text: "signin_with"
-          });
-        } else {
-          setTimeout(initGsi, 250);
-        }
-      }
-
-      renderAuthState();
       evaluateCompliance(false);
       window.addEventListener("load", () => {
-        initGsi();
         renderComplianceDashboard();
       });
     })();
   </script>
+  <script src="aqua-auth.js" defer></script>
 </body>
 </html>

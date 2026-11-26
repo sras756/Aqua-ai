@@ -95,6 +95,7 @@ import com.example.browser.AquaBrowserController
 import com.example.browser.AquaLegalPortalAuthBridge
 import com.example.ui.AquaMainViewModel
 import com.example.ui.auth.onGoogleSignInClicked
+import com.example.ui.auth.signOutUser
 import com.example.ui.components.AquaAdaptiveContainer
 import com.example.ui.components.AquaAdaptiveGridRows
 import com.example.ui.components.AquaAdaptiveSpec
@@ -153,6 +154,7 @@ fun BrowserScreen(viewModel: AquaMainViewModel) {
     val portalAuthBridge = remember {
         AquaLegalPortalAuthBridge(
             onRequestNativeSignIn = { triggerNativePortalSignIn() },
+            onRequestNativeSignOut = { signOutUser(credentialManager, scope, context) },
             onOpenExternal = { url -> viewModel.openBrowserUrlExternally(url) }
         )
     }

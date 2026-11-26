@@ -87,6 +87,7 @@ import com.example.security.PlayComplianceHistoryStore
 import com.example.security.PlayComplianceInspector
 import com.example.security.PlayComplianceReport
 import com.example.ui.auth.onGoogleSignInClicked
+import com.example.ui.auth.signOutUser
 import com.example.ui.components.AquaGlassCard
 import com.example.ui.components.AquaStatusPill
 import com.example.ui.theme.AquaTheme
@@ -596,6 +597,9 @@ fun LegalReaderFullScreenModal(
                                 onAuthError = {},
                                 scope = scope
                             )
+                        },
+                        onRequestNativeSignOut = {
+                            signOutUser(credentialManager, scope, context)
                         },
                         onOpenExternal = onOpenInAppBrowser
                     )

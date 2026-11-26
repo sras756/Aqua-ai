@@ -164,7 +164,8 @@ fun SettingsScreen(viewModel: AquaMainViewModel) {
                             AquaAnimatedEntrance(index = 0) {
                                 AccountSignOutCard(
                                     currentUser = currentUser,
-                                    onSignOut = { signOutUser(credentialManager, scope) }
+                                    onSignOut = { signOutUser(credentialManager, scope, context) },
+                                    onCopyAquaId = { aquaId -> viewModel.copyToClipboard("Aqua AI ID", aquaId) }
                                 )
                             }
                             AquaAnimatedEntrance(index = 1) {
@@ -264,7 +265,8 @@ fun SettingsScreen(viewModel: AquaMainViewModel) {
                             AquaAnimatedEntrance(index = 0) {
                                 AccountSignOutCard(
                                     currentUser = currentUser,
-                                    onSignOut = { signOutUser(credentialManager, scope) }
+                                    onSignOut = { signOutUser(credentialManager, scope, context) },
+                                    onCopyAquaId = { aquaId -> viewModel.copyToClipboard("Aqua AI ID", aquaId) }
                                 )
                             }
                         }
