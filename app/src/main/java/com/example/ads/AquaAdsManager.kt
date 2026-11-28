@@ -49,8 +49,15 @@ object AquaAdsManager {
     private val APP_ID_REGEX = Regex("""^ca-app-pub-\d{16}~\d{10}$""")
     private val UNIT_ID_REGEX = Regex("""^ca-app-pub-\d{16}/\d{10}$""")
 
+    private val initLock = Any()
+
     @Volatile
     private var sdkInitialized = false
+
+    @Volatile
+    private var sdkInitializing = false
+
+    private val pendingInitCallbacks = mutableListOf<(Boolean) -> Unit>()
 
     @Volatile
     private var cachedRewardedAd: RewardedAd? = null
@@ -158,7 +165,13 @@ object AquaAdsManager {
 
     fun applyRequestConfiguration(policy: AquaAdPolicy) {
         runCatching {
-            val updatedConfig = MobileAds.getRequestConfiguration()
+            val current = MobileAds.getRequestConfiguration()
+            if (current.maxAdContentRating == policy.maxAdContentRating &&
+                current.tagForUnderAgeOfConsent == policy.tagForUnderAgeOfConsent
+            ) {
+                return
+            }
+            val updatedConfig = current
                 .toBuilder()
                 .setMaxAdContentRating(policy.maxAdContentRating)
                 .setTagForUnderAgeOfConsent(policy.tagForUnderAgeOfConsent)
@@ -177,19 +190,38 @@ object AquaAdsManager {
             return
         }
         applyRequestConfiguration(policy)
-        if (sdkInitialized) {
-            _sdkReady.value = true
-            onComplete(true)
-            return
-        }
-        runCatching {
-            MobileAds.initialize(context.applicationContext) {
-                sdkInitialized = true
+        val shouldStartInit = synchronized(initLock) {
+            if (sdkInitialized) {
                 _sdkReady.value = true
                 onComplete(true)
+                return
+            }
+            pendingInitCallbacks.add(onComplete)
+            if (sdkInitializing) {
+                false
+            } else {
+                sdkInitializing = true
+                true
+            }
+        }
+        if (!shouldStartInit) return
+
+        runCatching {
+            MobileAds.initialize(context.applicationContext) {
+                val callbacks = synchronized(initLock) {
+                    sdkInitialized = true
+                    sdkInitializing = false
+                    _sdkReady.value = true
+                    pendingInitCallbacks.toList().also { pendingInitCallbacks.clear() }
+                }
+                callbacks.forEach { it(true) }
             }
         }.onFailure {
-            onComplete(false)
+            val callbacks = synchronized(initLock) {
+                sdkInitializing = false
+                pendingInitCallbacks.toList().also { pendingInitCallbacks.clear() }
+            }
+            callbacks.forEach { it(false) }
         }
     }
 

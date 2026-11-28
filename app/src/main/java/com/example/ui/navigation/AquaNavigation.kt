@@ -370,8 +370,11 @@ private fun AuthenticatedAquaShell(
                 bottomBar = {
                     if (!useRail) {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            if (currentTab != "wallet" && pendingAuth == null && adPolicy.eligible) {
-                                AquaAdaptiveBannerAd(policy = adPolicy)
+                            if (adPolicy.eligible) {
+                                AquaAdaptiveBannerAd(
+                                    policy = adPolicy,
+                                    visible = currentTab != "wallet" && pendingAuth == null
+                                )
                             }
                             NavigationBar(
                                 containerColor = c.deepSurface,

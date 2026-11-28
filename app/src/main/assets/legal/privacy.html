@@ -197,9 +197,10 @@
     </article>
 
     <article class="card clause">
-      <h2>7. Google AdMob Ads, Blockchain RPCs &amp; CoinGecko APIs</h2>
+      <h2>7. Google AdMob, Website AdSense, Blockchain RPCs &amp; CoinGecko APIs</h2>
       <ul>
         <li><strong>Google AdMob &amp; <code>AD_ID</code>:</strong> Uses Google Mobile Ads SDK for non-intrusive banners (excluded from Wallet, Auth &amp; Lock flows) and optional rewarded ads. Under-13 profiles receive zero ads; Teen Mode (13–17) enforces <code>T</code>-rated non-personalized ads; adults can toggle Non-Personalized Ads or disable banners in Settings.</li>
+        <li><strong>Website Google AdSense (HTTPS Portal):</strong> On the public HTTPS website (never inside the Android app WebView), Google AdSense (<code>pagead2.googlesyndication.com</code>) loads only when a valid Publisher ID is configured and website ads are enabled, with browser-level NPA and opt-out toggles.</li>
         <li><strong>Blockchain &amp; Market APIs:</strong> Public RPC endpoints and CoinGecko receive only public addresses, signed raw transactions, or coin identifiers when balances/prices are requested.</li>
       </ul>
     </article>
@@ -208,6 +209,7 @@
       <h2>8. Retention, Deletion, Children (13+) &amp; Updates</h2>
       <p>Delete chats, memories, Drive backups, or local wallets anytime, revoke OAuth in your Google Account, or email <a href="mailto:srasmarkhor7289@gmail.com">srasmarkhor7289@gmail.com</a> for full deletion. Strictly prohibited under age 13.</p>
     </article>
+    <div id="aquaWebsiteAdMount"></div>
   </main>
   <script>
     (function () {
@@ -238,5 +240,6 @@
     })();
   </script>
   <script src="aqua-auth.js" defer></script>
+  <script src="aqua-ads.js" defer></script>
 </body>
 </html>

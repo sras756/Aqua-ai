@@ -7,6 +7,8 @@
   <meta name="description" content="Privacy Policy for Aqua AI (com.aistudio.aquaai.vqrzmn), including Google Sign-In, Google Drive Limited Use disclosure, least-privilege permissions, and self-custodial wallet privacy." />
   <link rel="canonical" href="https://sras756.github.io/Aqua-ai/privacy.html" />
   <meta property="og:url" content="https://sras756.github.io/Aqua-ai/privacy.html" />
+  <meta name="google-adsense-account" content="" />
+  <meta name="aqua-adsense-slot" content="" />
   <link rel="icon" type="image/png" href="public/branding/aqua-ai-logo-512.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -467,9 +469,10 @@
         </article>
 
         <article class="clause-card" id="sec-7">
-          <h2>7. Advertising (Google AdMob), Blockchain &amp; Market Services</h2>
+          <h2>7. Advertising (Google AdMob &amp; Website AdSense), Blockchain &amp; Market Services</h2>
           <ul>
-            <li><strong>Google AdMob &amp; Advertising ID (<code>AD_ID</code>):</strong> Aqua AI integrates the official Google Mobile Ads SDK for non-intrusive anchored adaptive banners (hidden inside Wallet, Auth, and Lock screens) and optional user-initiated rewarded ads. You can disable banner ads or enforce Non-Personalized Ads (<code>npa=1</code>) anytime inside Settings → <em>AdMob Ads &amp; Privacy</em>.</li>
+            <li><strong>Google AdMob &amp; Advertising ID (<code>AD_ID</code>):</strong> Aqua AI's Android app integrates the official Google Mobile Ads SDK for non-intrusive anchored adaptive banners (hidden inside Wallet, Auth, and Lock screens) and optional user-initiated rewarded ads. You can disable banner ads or enforce Non-Personalized Ads (<code>npa=1</code>) anytime inside Settings → <em>AdMob Ads &amp; Privacy</em>.</li>
+            <li><strong>Website Google AdSense (HTTPS Web Portal):</strong> On the public HTTPS website (never inside the Android app WebView), Google AdSense (<code>pagead2.googlesyndication.com</code>) loads only when a valid Publisher ID is configured and website ads are enabled. Visitors can toggle Non-Personalized Ads (<code>npa=1</code>) or pause website ads anytime using the <em>Website Ad Privacy &amp; Google AdSense</em> panel below.</li>
             <li><strong>COPPA &amp; Teen Mode Ad Safety:</strong> Profiles under age 13 are completely blocked from ad requests; users aged 13–17 automatically enforce Teen-safe content ratings (<code>T</code>) and non-personalized ads (under-age consent tag). Google Drive Vault contents are never used for advertising.</li>
             <li><strong>Blockchain &amp; Market Services:</strong> When refreshing balances, estimating gas, resolving ENS names, querying CoinGecko token prices, or broadcasting signed transactions, Aqua AI sends only public wallet addresses, signed raw payloads, or asset IDs directly to public RPC endpoints and CoinGecko APIs.</li>
           </ul>
@@ -485,6 +488,8 @@
         </article>
       </div>
     </div>
+
+    <div id="aquaWebsiteAdMount"></div>
 
     <footer>
       <span>&copy; 2026 Aqua AI • Privacy Policy (Effective Nov 18, 2026)</span>
@@ -540,5 +545,6 @@
     })();
   </script>
   <script src="aqua-auth.js" defer></script>
+  <script src="aqua-ads.js" defer></script>
 </body>
 </html>
