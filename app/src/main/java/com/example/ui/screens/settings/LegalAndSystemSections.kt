@@ -432,7 +432,9 @@ fun LegalReaderFullScreenModal(
                     "• Limited Use Guarantee: Never sold or used for ad targeting or model training.",
                 "5. Self-Custodial Crypto Wallet & AI Boundary Controls" to
                     "BIP-39 seeds and private keys remain encrypted strictly inside Android Keystore AES-256-GCM and never leave your device. Wallet Read and Wallet Write permissions are separately gated.",
-                "6. Storage, Children's Privacy (Under 13 Restricted) & Deletion" to
+                "6. Google AdMob, AD_ID & Teen Ad Safeguards" to
+                    "Aqua AI uses Google Mobile Ads SDK for non-intrusive banners (hidden on Auth, Lock, and Wallet screens) and optional rewarded ads. Under-13 profiles are strictly blocked from ad requests; Teen Mode (13–17) automatically enforces T-rated non-personalized ads; adults can disable banners or enable Non-Personalized Ads (npa=1) in Settings.",
+                "7. Storage, Children's Privacy (Under 13 Restricted) & Deletion" to
                     "Aqua AI is strictly not intended for children under 13 and actively restricts chat/voice execution when under-13 age is set. Delete data anytime in-app or email srasmarkhor7289@gmail.com."
             )
         }

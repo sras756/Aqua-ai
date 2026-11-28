@@ -126,7 +126,7 @@
       <div class="gsi-user" id="gsiSignedOutInfo">
         <div>
           <strong style="display:block;font-size:0.92rem;">Aqua AI Identity Portal — Verify Account &amp; Privacy</strong>
-          <span style="font-size:0.82rem;color:var(--muted);">Sign in via Aqua App or Google Identity Services to manage your Aqua ID Passport, Web Vault PIN, and Privacy receipt.</span>
+          <span style="font-size:0.82rem;color:var(--muted);">Sign in with your Aqua AI account (Email / @handle), Google Identity Services, or Aqua Android App to manage your Aqua ID Passport, Web Vault PIN, Passkey, and Privacy receipt.</span>
         </div>
       </div>
       <div class="gsi-user" id="gsiSignedInInfo" style="display:none;">
@@ -151,10 +151,10 @@
     </div>
 
     <article class="card clause">
-      <h2>1. Information &amp; Portal Google Sign-In</h2>
+      <h2>1. Information &amp; Portal Sign-In</h2>
       <ul>
-        <li><strong>App Account Authentication:</strong> Google Sign-In via Firebase Authentication provides your UID, display name, email, and avatar solely to scope your account.</li>
-        <li><strong>Website Google Sign-In:</strong> On the web portal, Google Identity Services decodes your JWT profile client-side to save a local acknowledgement receipt.</li>
+        <li><strong>First-Party Aqua AI Account Auth:</strong> When you create or sign into an Aqua AI account (email or <code>@handle</code>) in the app or on this portal, passwords and recovery keys are hashed locally via salted <code>PBKDF2-HMAC-SHA256</code> with zero plaintext storage.</li>
+        <li><strong>Google Sign-In &amp; Cloud Sync:</strong> Google Sign-In via Firebase Authentication or Google Identity Services provides your UID/ID token, display name, email, and avatar solely to scope your account and sync records.</li>
         <li><strong>Age Tier &amp; Optional Gender Profile:</strong> Optional age (13+) and gender preference stored inside user-scoped Firestore settings enforce Teen Mode guardrails and pronoun tone.</li>
       </ul>
     </article>
@@ -197,8 +197,11 @@
     </article>
 
     <article class="card clause">
-      <h2>7. Blockchain RPCs &amp; CoinGecko APIs</h2>
-      <p>Public RPC endpoints and CoinGecko receive only public addresses, signed raw transactions, or coin identifiers when balances/prices are requested.</p>
+      <h2>7. Google AdMob Ads, Blockchain RPCs &amp; CoinGecko APIs</h2>
+      <ul>
+        <li><strong>Google AdMob &amp; <code>AD_ID</code>:</strong> Uses Google Mobile Ads SDK for non-intrusive banners (excluded from Wallet, Auth &amp; Lock flows) and optional rewarded ads. Under-13 profiles receive zero ads; Teen Mode (13–17) enforces <code>T</code>-rated non-personalized ads; adults can toggle Non-Personalized Ads or disable banners in Settings.</li>
+        <li><strong>Blockchain &amp; Market APIs:</strong> Public RPC endpoints and CoinGecko receive only public addresses, signed raw transactions, or coin identifiers when balances/prices are requested.</li>
+      </ul>
     </article>
 
     <article class="card clause">

@@ -684,6 +684,7 @@
       </a>
       <nav class="nav-links" aria-label="Primary Navigation">
         <a class="active" href="index.html">Overview</a>
+        <a href="#googlePortalAuth">Sign In</a>
         <a href="#compliance-status">Compliance Status</a>
         <a href="#compliance-trend">Trend Dashboard</a>
         <a href="#features">All Features</a>
@@ -724,13 +725,15 @@
     </section>
 
     <section class="gsi-bar" id="googlePortalAuth" aria-label="Aqua AI Identity Portal Verification">
-      <div class="gsi-user" id="gsiSignedOutInfo">
+      <div class="gsi-user" id="gsiSignedOutInfo" style="flex:1 1 100%;flex-direction:column;align-items:stretch;">
         <div>
-          <strong style="display:block;font-size:0.96rem;">Aqua AI Identity Portal — Sign In &amp; Legal Verification</strong>
+          <strong style="display:block;font-size:1rem;">Aqua AI Identity Portal — Sign In, Register &amp; Legal Verification</strong>
           <span style="font-size:0.84rem;color:var(--muted);">
-            Sign in with Google Identity Services or Aqua Android App to unlock your Aqua ID Passport, Web Vault PIN, Device Passkey, and Privacy/Terms receipt.
+            Sign in with your first-party Aqua AI account (Email or @handle, PBKDF2-HMAC-SHA256 &amp; Recovery Key), Device Passkey, Google Sign-In, or Aqua Android App.
           </span>
         </div>
+        <div id="aquaInlineAuthMount"></div>
+        <div class="aqua-or-divider">OR CLOUD SYNC WITH GOOGLE</div>
       </div>
       <div class="gsi-user" id="gsiSignedInInfo" style="display:none;">
         <img class="gsi-avatar" id="gsiAvatar" src="" alt="Google Profile Avatar" />
@@ -910,15 +913,15 @@
 
         <article class="feature-card" data-era="new">
           <div class="feature-top">
-            <span class="era-badge era-new">NEW • WEB PORTAL</span>
-            <span class="feature-cat">Identity Services</span>
+            <span class="era-badge era-new">NEW • OWN AUTH &amp; PORTAL</span>
+            <span class="feature-cat">Identity System</span>
           </div>
-          <h3>Sign in with Google on Legal Portal</h3>
-          <p>Interactive Google Identity Services authentication built directly into the Privacy Policy, Terms &amp; Conditions, and Overview pages.</p>
+          <h3>Aqua AI Account Auth &amp; Web Portal Sign-In</h3>
+          <p>First-party Aqua AI authentication across Android and web portal paired seamlessly with Google Identity Services and WebAuthn Passkeys.</p>
           <ul class="feature-bullets">
-            <li>Official Google Sign-In button bound to Aqua AI's Web OAuth Client ID with zero external server storage</li>
-            <li>Client-side JWT decoding displays verified Google account name, email, and avatar across portal pages</li>
-            <li>Timestamped Privacy &amp; Terms acknowledgement badge persisted locally in <code>localStorage</code></li>
+            <li>Register &amp; sign in with Email or <code>@handle</code> using salted PBKDF2-HMAC-SHA256, 5-attempt cooldown lockouts, and zero pre-seeded accounts</li>
+            <li>One-time rotated Recovery Keys (<code>AQUA-XXXX-XXXX-XXXX</code>), optional 6-digit Vault PIN, and FIDO2 Device Passkey quick sign-in</li>
+            <li>Optional Google Identity Services cloud sync and timestamped Privacy &amp; Terms verification receipts</li>
           </ul>
         </article>
 
@@ -1627,7 +1630,7 @@
           ageMeta = webAcked ? "Portal Policy Verified" : "Pending Portal Sign-In & Ack";
           ageDetail = webAcked
             ? "Signed-in user acknowledged 13+ eligibility & Privacy/Terms in this browser."
-            : "Sign in with Google above and acknowledge Privacy Policy & Terms for full session compliance.";
+            : "Sign in above (Aqua Account or Google) and acknowledge Privacy Policy & Terms for full session compliance.";
         }
         checks.push({
           title: "Age 13+ & COPPA Gate",
@@ -1636,7 +1639,7 @@
           detail: ageDetail,
           remediation: ageTier
             ? "Confirm age (13+) in Settings -> Profile, Age & Gender or Setup Studio."
-            : "Complete Sign in with Google and click Acknowledge Privacy & Terms above."
+            : "Complete Aqua AI or Google Sign-In and click Acknowledge Privacy & Terms above."
         });
 
         let sigOk = true;

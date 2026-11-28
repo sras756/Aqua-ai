@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -85,6 +86,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.R
+import com.example.ads.AquaAdsManager
 import com.example.browser.AquaBrowserController
 import com.example.data.local.AquaCacheDatabase
 import com.example.data.local.SecureConfigStore
@@ -94,7 +96,9 @@ import com.example.data.repository.GoogleDriveHistoryRepository
 import com.example.device.AndroidDeviceController
 import com.example.ui.AquaMainViewModel
 import com.example.ui.auth.AquaAccountLockManager
+import com.example.ui.auth.AquaOwnAuthManager
 import com.example.ui.components.AiSetupSheet
+import com.example.ui.components.AquaAdaptiveBannerAd
 import com.example.ui.components.AquaAdaptiveContainer
 import com.example.ui.components.AuthorizationModal
 import com.example.ui.components.CommandPaletteSheet
@@ -195,30 +199,36 @@ fun AquaRootApp(
         Firebase.auth.addAuthStateListener(listener)
         awaitDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
+    val ownAuthManager = remember(appContext) {
+        AquaOwnAuthManager(appContext).also { it.syncFromSavedState() }
+    }
+    val activeOwnAccount by AquaOwnAuthManager.activeAccountFlow.collectAsStateWithLifecycle()
 
-    val user = currentUser
-    if (user == null) {
+    val activeUid = currentUser?.uid ?: activeOwnAccount?.uid
+    val activeEmail = currentUser?.email ?: activeOwnAccount?.email.orEmpty()
+
+    if (activeUid.isNullOrBlank()) {
         AquaAiTheme(darkThemeMode = "aqua_abyss") {
-            AuthScreen(onAuthSuccess = { /* authState listener updates automatically */ })
+            AuthScreen(onAuthSuccess = { /* flows update automatically */ })
         }
     } else {
-        key(user.uid) {
+        key(activeUid) {
             val lockManager = remember(appContext) { AquaAccountLockManager(appContext) }
             val authUiState by AquaAccountLockManager.authUiState.collectAsStateWithLifecycle()
-            LaunchedEffect(user.uid) {
-                lockManager.syncSessionOnLaunch(user.uid)
+            LaunchedEffect(activeUid) {
+                lockManager.syncSessionOnLaunch(activeUid)
             }
             if (authUiState.appLockEnabled && authUiState.sessionLocked) {
                 AquaAiTheme(darkThemeMode = "aqua_abyss") {
                     AquaLockScreen(
-                        uid = user.uid,
-                        userEmail = user.email.orEmpty(),
+                        uid = activeUid,
+                        userEmail = activeEmail,
                         authState = authUiState
                     )
                 }
             } else {
                 AuthenticatedAquaShell(
-                    userId = user.uid,
+                    userId = activeUid,
                     sharedUris = sharedUris,
                     onConsumeSharedUris = onConsumeSharedUris,
                     wakeCommand = wakeCommand,
@@ -248,7 +258,7 @@ private fun AuthenticatedAquaShell(
             initializer {
                 val dbId = context.getString(R.string.firestore_database_id)
                 val firestore = FirebaseFirestore.getInstance(dbId)
-                val firestoreRepo = AquaFirestoreRepository(firestore)
+                val firestoreRepo = AquaFirestoreRepository(firestore, context)
                 val secureConfig = SecureConfigStore(context)
                 AquaMainViewModel(
                     appContext = context,
@@ -267,6 +277,10 @@ private fun AuthenticatedAquaShell(
     )
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val adPreferences by viewModel.adPreferences.collectAsStateWithLifecycle()
+    val adPolicy = remember(settings, adPreferences) {
+        AquaAdsManager.resolveAdPolicy(settings, adPreferences)
+    }
     val pendingAuth by viewModel.pendingAuthorization.collectAsStateWithLifecycle()
     val walletSecuritySettings by viewModel.walletCoordinator.securitySettings.collectAsStateWithLifecycle()
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
@@ -355,35 +369,40 @@ private fun AuthenticatedAquaShell(
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 bottomBar = {
                     if (!useRail) {
-                        NavigationBar(
-                            containerColor = c.deepSurface,
-                            tonalElevation = 4.dp
-                        ) {
-                            AQUA_TABS.forEach { tab ->
-                                val selected = currentTab == tab.route ||
-                                    (tab.route == "hub" && currentTab in hubSubRoutes)
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { currentTab = tab.route },
-                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                    label = {
-                                        Text(
-                                            text = tab.label,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis,
-                                            fontSize = 11.5.sp
-                                        )
-                                    },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = c.accentCyan,
-                                        selectedTextColor = c.accentCyan,
-                                        indicatorColor = c.accentCyan.copy(alpha = 0.16f),
-                                        unselectedIconColor = c.textMuted,
-                                        unselectedTextColor = c.textMuted
-                                    ),
-                                    modifier = Modifier.testTag("nav_tab_${tab.route}")
-                                )
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            if (currentTab != "wallet" && pendingAuth == null && adPolicy.eligible) {
+                                AquaAdaptiveBannerAd(policy = adPolicy)
+                            }
+                            NavigationBar(
+                                containerColor = c.deepSurface,
+                                tonalElevation = 4.dp
+                            ) {
+                                AQUA_TABS.forEach { tab ->
+                                    val selected = currentTab == tab.route ||
+                                        (tab.route == "hub" && currentTab in hubSubRoutes)
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = { currentTab = tab.route },
+                                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                        label = {
+                                            Text(
+                                                text = tab.label,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                                fontSize = 11.5.sp
+                                            )
+                                        },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = c.accentCyan,
+                                            selectedTextColor = c.accentCyan,
+                                            indicatorColor = c.accentCyan.copy(alpha = 0.16f),
+                                            unselectedIconColor = c.textMuted,
+                                            unselectedTextColor = c.textMuted
+                                        ),
+                                        modifier = Modifier.testTag("nav_tab_${tab.route}")
+                                    )
+                                }
                             }
                         }
                     }
@@ -491,45 +510,54 @@ private fun AuthenticatedAquaShell(
                         )
                     }
 
-                    Box(
+                    Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxSize()
                             .let { if (useRail) it.navigationBarsPadding() else it }
                     ) {
-                        AnimatedContent(
-                            targetState = currentTab,
-                            transitionSpec = {
-                                (fadeIn(tween(210)) + slideInVertically(tween(210)) { it / 28 })
-                                    .togetherWith(fadeOut(tween(150)))
-                            },
-                            label = "aqua_route_transition"
-                        ) { route ->
-                            when (route) {
-                                "home" -> HomeScreen(
-                                    viewModel = viewModel,
-                                    onOpenTab = { currentTab = it },
-                                    onOpenCommandPalette = { showCommandPalette = true }
-                                )
-                                "hub" -> HubScreen(
-                                    viewModel = viewModel,
-                                    onOpenTab = { currentTab = it },
-                                    onOpenCommandPalette = { showCommandPalette = true }
-                                )
-                                "routines" -> RoutinesScreen(viewModel = viewModel)
-                                "drive" -> DriveVaultScreen(viewModel = viewModel)
-                                "skills" -> SkillsScreen(viewModel = viewModel)
-                                "browser" -> BrowserScreen(viewModel = viewModel)
-                                "wallet" -> WalletScreen(viewModel = viewModel)
-                                "memory" -> MemoryAndHistoryScreen(viewModel = viewModel, onOpenHomeChat = { currentTab = "home" })
-                                "ecosystem" -> AquaEcosystemHubScreen(viewModel = viewModel)
-                                "settings" -> SettingsScreen(viewModel = viewModel)
-                                else -> HomeScreen(
-                                    viewModel = viewModel,
-                                    onOpenTab = { currentTab = it },
-                                    onOpenCommandPalette = { showCommandPalette = true }
-                                )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        ) {
+                            AnimatedContent(
+                                targetState = currentTab,
+                                transitionSpec = {
+                                    (fadeIn(tween(210)) + slideInVertically(tween(210)) { it / 28 })
+                                        .togetherWith(fadeOut(tween(150)))
+                                },
+                                label = "aqua_route_transition"
+                            ) { route ->
+                                when (route) {
+                                    "home" -> HomeScreen(
+                                        viewModel = viewModel,
+                                        onOpenTab = { currentTab = it },
+                                        onOpenCommandPalette = { showCommandPalette = true }
+                                    )
+                                    "hub" -> HubScreen(
+                                        viewModel = viewModel,
+                                        onOpenTab = { currentTab = it },
+                                        onOpenCommandPalette = { showCommandPalette = true }
+                                    )
+                                    "routines" -> RoutinesScreen(viewModel = viewModel)
+                                    "drive" -> DriveVaultScreen(viewModel = viewModel)
+                                    "skills" -> SkillsScreen(viewModel = viewModel)
+                                    "browser" -> BrowserScreen(viewModel = viewModel)
+                                    "wallet" -> WalletScreen(viewModel = viewModel)
+                                    "memory" -> MemoryAndHistoryScreen(viewModel = viewModel, onOpenHomeChat = { currentTab = "home" })
+                                    "ecosystem" -> AquaEcosystemHubScreen(viewModel = viewModel)
+                                    "settings" -> SettingsScreen(viewModel = viewModel)
+                                    else -> HomeScreen(
+                                        viewModel = viewModel,
+                                        onOpenTab = { currentTab = it },
+                                        onOpenCommandPalette = { showCommandPalette = true }
+                                    )
+                                }
                             }
+                        }
+                        if (useRail && currentTab != "wallet" && pendingAuth == null && adPolicy.eligible) {
+                            AquaAdaptiveBannerAd(policy = adPolicy)
                         }
                     }
                 }

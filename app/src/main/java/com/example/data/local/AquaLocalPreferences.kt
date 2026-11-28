@@ -108,6 +108,14 @@ data class ElevenLabsConfig(
 }
 
 /**
+ * User-controlled AdMob privacy & display preferences persisted locally per user.
+ */
+data class AdPreferencesConfig(
+    val adsEnabled: Boolean = true,
+    val nonPersonalizedOnly: Boolean = false
+)
+
+/**
  * Local per-user preferences for features layered seamlessly atop Firestore settings
  * without altering Firestore security rule schemas (AI persona, custom directive, pinned routines,
  * AI Freedom parameters, ElevenLabs voice tuning, and post-login setup completion).
@@ -144,6 +152,9 @@ class AquaLocalPreferences(
 
     private val _hasCompletedAiSetup = MutableStateFlow(loadHasCompletedAiSetup())
     val hasCompletedAiSetup: StateFlow<Boolean> = _hasCompletedAiSetup.asStateFlow()
+
+    private val _adPreferences = MutableStateFlow(loadAdPreferences())
+    val adPreferences: StateFlow<AdPreferencesConfig> = _adPreferences.asStateFlow()
 
     private fun key(suffix: String): String = "${userId.ifBlank { "default" }}_$suffix"
 
@@ -214,6 +225,18 @@ class AquaLocalPreferences(
     private fun loadHasCompletedAiSetup(): Boolean =
         prefs.getBoolean(key(KEY_AI_SETUP_DONE), false)
 
+    private fun loadAdPreferences(): AdPreferencesConfig {
+        val raw = prefs.getString(key(KEY_AD_PREFERENCES), "").orEmpty()
+        if (raw.isBlank()) return AdPreferencesConfig()
+        return runCatching {
+            val obj = org.json.JSONObject(raw)
+            AdPreferencesConfig(
+                adsEnabled = obj.optBoolean("adsEnabled", true),
+                nonPersonalizedOnly = obj.optBoolean("nonPersonalizedOnly", false)
+            )
+        }.getOrDefault(AdPreferencesConfig())
+    }
+
     fun setPersonaId(id: String) {
         val resolved = AquaPersona.fromId(id).id
         prefs.edit().putString(key(KEY_PERSONA), resolved).apply()
@@ -271,6 +294,15 @@ class AquaLocalPreferences(
         _hasCompletedAiSetup.value = completed
     }
 
+    fun setAdPreferences(config: AdPreferencesConfig) {
+        val obj = org.json.JSONObject().apply {
+            put("adsEnabled", config.adsEnabled)
+            put("nonPersonalizedOnly", config.nonPersonalizedOnly)
+        }
+        prefs.edit().putString(key(KEY_AD_PREFERENCES), obj.toString()).apply()
+        _adPreferences.value = config
+    }
+
     fun togglePinnedRoutine(routineId: String): Boolean {
         if (routineId.isBlank()) return false
         val next = _pinnedRoutineIds.value.toMutableSet()
@@ -326,5 +358,6 @@ class AquaLocalPreferences(
         const val KEY_AI_FREEDOM = "ai_freedom_config_json"
         const val KEY_ELEVENLABS_CONFIG = "elevenlabs_config_json"
         const val KEY_AI_SETUP_DONE = "ai_setup_completed"
+        const val KEY_AD_PREFERENCES = "ad_preferences_json"
     }
 }

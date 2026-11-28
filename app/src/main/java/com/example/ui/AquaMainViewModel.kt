@@ -50,6 +50,7 @@ import com.example.core.workspace.AquaWorkspaceEngine
 import com.example.core.workspace.WorkspaceFolderType
 import com.example.core.workspace.WorkspaceMode
 import com.example.device.AquaScreenIntelligence
+import com.example.data.local.AdPreferencesConfig
 import com.example.data.local.AiFreedomConfig
 import com.example.data.local.AquaCacheDatabase
 import com.example.data.local.AquaLocalPreferences
@@ -197,6 +198,7 @@ class AquaMainViewModel(
     val aiFreedomConfig: StateFlow<AiFreedomConfig> = localPrefs.aiFreedomConfig
     val elevenLabsConfig: StateFlow<ElevenLabsConfig> = localPrefs.elevenLabsConfig
     val hasCompletedAiSetup: StateFlow<Boolean> = localPrefs.hasCompletedAiSetup
+    val adPreferences: StateFlow<AdPreferencesConfig> = localPrefs.adPreferences
 
     private val toolCallingEngine: ToolCallingEngine = ToolCallingEngine(
         deviceController = deviceController,
@@ -1821,6 +1823,10 @@ class AquaMainViewModel(
             firestoreRepo.saveSettings(newSettings)
                 .onFailure { _bannerMessage.value = "Settings sync error: ${it.localizedMessage}" }
         }
+    }
+
+    fun updateAdPreferences(config: AdPreferencesConfig) {
+        localPrefs.setAdPreferences(config)
     }
 
     fun setWindowBrightness(activity: Activity?, percent: Int) {

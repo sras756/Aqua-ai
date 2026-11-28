@@ -35,11 +35,14 @@ import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.security.PlayComplianceInspector
 import com.example.ui.AquaMainViewModel
+import com.example.ui.auth.AquaOwnAuthManager
+import com.example.ui.auth.onGoogleSignInClicked
 import com.example.ui.auth.signOutUser
 import com.example.ui.components.AquaAdaptiveContainer
 import com.example.ui.components.AquaAnimatedEntrance
 import com.example.ui.components.AquaBackdropBox
 import com.example.ui.screens.settings.AccountSignOutCard
+import com.example.ui.screens.settings.AdsMonetizationAndPrivacyCard
 import com.example.ui.screens.settings.AiFreedomLabCard
 import com.example.ui.screens.settings.AiPersonaAndDirectiveCard
 import com.example.ui.screens.settings.AppearanceAndBrightnessCard
@@ -78,6 +81,7 @@ fun SettingsScreen(viewModel: AquaMainViewModel) {
     val elevenSub by viewModel.elevenLabsSubscription.collectAsStateWithLifecycle()
     val elevenStatus by viewModel.elevenLabsStatus.collectAsStateWithLifecycle()
     val elevenBusy by viewModel.elevenLabsBusy.collectAsStateWithLifecycle()
+    val adPreferences by viewModel.adPreferences.collectAsStateWithLifecycle()
 
     var activeLegalDialog by remember { mutableStateOf<String?>(null) }
 
@@ -111,6 +115,7 @@ fun SettingsScreen(viewModel: AquaMainViewModel) {
     ) { }
 
     val currentUser = Firebase.auth.currentUser
+    val ownAccount by AquaOwnAuthManager.activeAccountFlow.collectAsStateWithLifecycle()
 
     AquaBackdropBox(modifier = Modifier.fillMaxSize()) {
         AquaAdaptiveContainer(
@@ -165,7 +170,21 @@ fun SettingsScreen(viewModel: AquaMainViewModel) {
                                 AccountSignOutCard(
                                     currentUser = currentUser,
                                     onSignOut = { signOutUser(credentialManager, scope, context) },
-                                    onCopyAquaId = { aquaId -> viewModel.copyToClipboard("Aqua AI ID", aquaId) }
+                                    onCopyAquaId = { aquaId -> viewModel.copyToClipboard("Aqua AI ID", aquaId) },
+                                    ownAccount = ownAccount,
+                                    onLinkGoogleCloud = {
+                                        onGoogleSignInClicked(
+                                            context = context,
+                                            credentialManager = credentialManager,
+                                            onAuthSuccess = {
+                                                viewModel.showBannerMessage("Linked Google Cloud Sync.")
+                                            },
+                                            onAuthError = { err ->
+                                                viewModel.showBannerMessage(err)
+                                            },
+                                            scope = scope
+                                        )
+                                    }
                                 )
                             }
                             AquaAnimatedEntrance(index = 1) {
@@ -246,6 +265,11 @@ fun SettingsScreen(viewModel: AquaMainViewModel) {
                                 onOpenAppSettings = { viewModel.deviceController.openAndroidSettings("apps") },
                                 onExportDiagnostics = { exportDiagnosticsLauncher.launch("aqua-diagnostics.md") }
                             )
+                            AdsMonetizationAndPrivacyCard(
+                                settings = settings,
+                                adPreferences = adPreferences,
+                                onUpdateAdPreferences = { viewModel.updateAdPreferences(it) }
+                            )
                             LegalTrustLinksCard(
                                 complianceReport = complianceReport,
                                 onOpenLegalDoc = { doc -> activeLegalDialog = doc }
@@ -266,7 +290,21 @@ fun SettingsScreen(viewModel: AquaMainViewModel) {
                                 AccountSignOutCard(
                                     currentUser = currentUser,
                                     onSignOut = { signOutUser(credentialManager, scope, context) },
-                                    onCopyAquaId = { aquaId -> viewModel.copyToClipboard("Aqua AI ID", aquaId) }
+                                    onCopyAquaId = { aquaId -> viewModel.copyToClipboard("Aqua AI ID", aquaId) },
+                                    ownAccount = ownAccount,
+                                    onLinkGoogleCloud = {
+                                        onGoogleSignInClicked(
+                                            context = context,
+                                            credentialManager = credentialManager,
+                                            onAuthSuccess = {
+                                                viewModel.showBannerMessage("Linked Google Cloud Sync.")
+                                            },
+                                            onAuthError = { err ->
+                                                viewModel.showBannerMessage(err)
+                                            },
+                                            scope = scope
+                                        )
+                                    }
                                 )
                             }
                         }
@@ -367,6 +405,14 @@ fun SettingsScreen(viewModel: AquaMainViewModel) {
                                 onRequestLocation = { coarseLocationLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION) },
                                 onOpenAppSettings = { viewModel.deviceController.openAndroidSettings("apps") },
                                 onExportDiagnostics = { exportDiagnosticsLauncher.launch("aqua-diagnostics.md") }
+                            )
+                        }
+
+                        item {
+                            AdsMonetizationAndPrivacyCard(
+                                settings = settings,
+                                adPreferences = adPreferences,
+                                onUpdateAdPreferences = { viewModel.updateAdPreferences(it) }
                             )
                         }
 

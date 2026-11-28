@@ -62,6 +62,12 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope
 ) {
+    val ownActive = runCatching { AquaOwnAuthManager(context).syncFromSavedState() }.getOrNull()
+    if (ownActive != null) {
+        AquaAccountLockManager(context).syncSessionOnLaunch(ownActive.uid)
+        onAuthSuccess()
+        return
+    }
     if (FirebaseApp.getApps(context.applicationContext ?: context).isEmpty()) {
         onUnauthenticated()
         return
@@ -170,6 +176,7 @@ fun signOutUser(
     onSignOutComplete: () -> Unit = {}
 ) {
     val activeUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
+        ?: AquaOwnAuthManager.activeAccountFlow.value?.uid
     scope.launch {
         withContext(NonCancellable) {
             try {
@@ -178,9 +185,10 @@ fun signOutUser(
                 Log.w(TAG, "Failed to clear credential state: ${e.message}")
             } finally {
                 if (context != null) {
+                    AquaOwnAuthManager(context).signOut()
                     AquaAccountLockManager(context).clearRuntimeSession(activeUid)
                 }
-                Firebase.auth.signOut()
+                runCatching { Firebase.auth.signOut() }
                 onSignOutComplete()
             }
         }

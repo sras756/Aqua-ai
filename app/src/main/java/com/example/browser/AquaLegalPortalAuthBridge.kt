@@ -6,6 +6,7 @@ import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import com.example.ui.auth.AquaAccountLockManager
+import com.example.ui.auth.AquaOwnAuthManager
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import org.json.JSONObject
@@ -13,7 +14,7 @@ import org.json.JSONObject
 /**
  * Origin-restricted bridge allowing Aqua AI's Legal Portal pages (both bundled local assets
  * and https://sras756.github.io/Aqua-ai) to authenticate using Android's native Credential
- * Manager / Firebase Auth session instead of triggering Google's WebView OAuth Error 400.
+ * Manager / Firebase Auth or Aqua Own Auth session instead of triggering WebView OAuth Error 400.
  */
 class AquaLegalPortalAuthBridge(
     private val onRequestNativeSignIn: () -> Unit,
@@ -96,16 +97,31 @@ class AquaLegalPortalAuthBridge(
         }
 
         fun currentFirebaseUserJson(): String {
-            val user = runCatching { Firebase.auth.currentUser }.getOrNull() ?: return "{}"
-            val email = user.email?.trim().orEmpty()
-            if (email.isBlank()) return "{}"
+            val firebaseUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+            if (firebaseUser != null) {
+                val email = firebaseUser.email?.trim().orEmpty()
+                if (email.isNotBlank()) {
+                    return JSONObject().apply {
+                        put("sub", firebaseUser.uid)
+                        put("aquaId", AquaAccountLockManager.deriveAquaId(firebaseUser.uid))
+                        put("name", firebaseUser.displayName?.takeIf { it.isNotBlank() } ?: email.substringBefore('@'))
+                        put("email", email)
+                        put("picture", firebaseUser.photoUrl?.toString().orEmpty())
+                        put("provider", "google")
+                        put("authSystem", "Aqua AI Identity • Firebase + Google")
+                    }.toString()
+                }
+            }
+            val ownUser = AquaOwnAuthManager.activeAccountFlow.value ?: return "{}"
             return JSONObject().apply {
-                put("sub", user.uid)
-                put("aquaId", AquaAccountLockManager.deriveAquaId(user.uid))
-                put("name", user.displayName?.takeIf { it.isNotBlank() } ?: email.substringBefore('@'))
-                put("email", email)
-                put("picture", user.photoUrl?.toString().orEmpty())
-                put("authSystem", "Aqua AI Identity • Firebase + Google")
+                put("sub", ownUser.uid)
+                put("aquaId", ownUser.aquaId)
+                put("name", ownUser.displayName)
+                put("email", ownUser.email)
+                put("identifier", ownUser.identifier)
+                put("picture", "")
+                put("provider", "aqua_own")
+                put("authSystem", "Aqua AI Own Auth")
             }.toString()
         }
 

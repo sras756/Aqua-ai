@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import android.content.Context
 import com.example.R
+import com.example.data.local.AquaLocalAccountStore
 import com.example.data.model.AquaRoutine
 import com.example.data.model.AquaSkill
 import com.example.data.model.BrowsingTab
@@ -10,6 +11,7 @@ import com.example.data.model.Conversation
 import com.example.data.model.MemoryItem
 import com.example.data.model.UserSettings
 import com.example.data.model.WalletConfig
+import com.example.ui.auth.AquaOwnAuthManager
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
@@ -27,15 +29,30 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
 class AquaFirestoreRepository(
-    private val db: FirebaseFirestore
+    private val db: FirebaseFirestore,
+    private val localFallbackContext: Context? = null
 ) {
     constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
+        db = FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
-        )
+        ),
+        localFallbackContext = context.applicationContext
     )
 
     private val auth = Firebase.auth
+    private val localStore: AquaLocalAccountStore? by lazy {
+        localFallbackContext?.let { AquaLocalAccountStore(it) }
+    }
+
+    private fun activeLocalFallback(): Pair<AquaLocalAccountStore, String>? {
+        if (auth.currentUser != null) return null
+        val ctx = localFallbackContext ?: return null
+        val localUid = AquaOwnAuthManager.activeAccountFlow.value?.uid
+            ?: AquaOwnAuthManager(ctx).getActiveAccount()?.uid
+            ?: return null
+        val store = localStore ?: return null
+        return store to localUid
+    }
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid
@@ -78,6 +95,10 @@ class AquaFirestoreRepository(
     // --- SETTINGS ---
 
     fun observeSettings(): Flow<UserSettings> = flow {
+        activeLocalFallback()?.let { (store, localUid) ->
+            emitAll(store.observeSettings(localUid))
+            return@flow
+        }
         val uid = requireUserId()
         val docRef = userRoot(uid).collection("settings").document("preferences")
         emitAll(
@@ -96,7 +117,11 @@ class AquaFirestoreRepository(
         )
     }
 
-    suspend fun saveSettings(settings: UserSettings): Result<Unit> = runCatching {
+    suspend fun saveSettings(settings: UserSettings): Result<Unit> {
+        activeLocalFallback()?.let { (store, localUid) ->
+            return store.saveSettings(localUid, settings)
+        }
+        return runCatching {
         val uid = requireUserId()
         val docRef = userRoot(uid).collection("settings").document("preferences")
         val existingSnap = docRef.get().await()
@@ -148,15 +173,20 @@ class AquaFirestoreRepository(
             docRef.set(payload).await()
         }
         Unit
-    }.onFailure { e ->
-        if (e is CancellationException) throw e
-        val uid = auth.currentUser?.uid ?: "unauthenticated"
-        handleFirestoreError(e, OperationType.WRITE, "users/$uid/settings/preferences")
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            val uid = auth.currentUser?.uid ?: "unauthenticated"
+            handleFirestoreError(e, OperationType.WRITE, "users/$uid/settings/preferences")
+        }
     }
 
     // --- CONVERSATIONS & MESSAGES ---
 
     fun observeConversations(): Flow<List<Conversation>> = flow {
+        activeLocalFallback()?.let { (store, localUid) ->
+            emitAll(store.observeConversations(localUid))
+            return@flow
+        }
         val uid = requireUserId()
         val path = "users/$uid/conversations"
         emitAll(
@@ -177,7 +207,11 @@ class AquaFirestoreRepository(
         title: String,
         modelUsed: String,
         customId: String? = null
-    ): Result<String> = runCatching {
+    ): Result<String> {
+        activeLocalFallback()?.let { (store, localUid) ->
+            return store.createConversation(localUid, title, modelUsed, customId)
+        }
+        return runCatching {
         val uid = requireUserId()
         val colRef = userRoot(uid).collection("conversations")
         val (docRef, hasExplicitId) = resolveSafeDocRef(colRef, customId)
@@ -204,10 +238,11 @@ class AquaFirestoreRepository(
             docRef.set(payload).await()
         }
         docRef.id
-    }.onFailure { e ->
-        if (e is CancellationException) throw e
-        val uid = auth.currentUser?.uid ?: "unauthenticated"
-        handleFirestoreError(e, OperationType.CREATE, "users/$uid/conversations")
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            val uid = auth.currentUser?.uid ?: "unauthenticated"
+            handleFirestoreError(e, OperationType.CREATE, "users/$uid/conversations")
+        }
     }
 
     suspend fun updateConversationMeta(
@@ -216,7 +251,11 @@ class AquaFirestoreRepository(
         summary: String? = null,
         modelUsed: String? = null,
         incrementMessageCountBy: Long = 0L
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> {
+        activeLocalFallback()?.let { (store, _) ->
+            return store.updateConversationMeta(conversationId, title, summary, modelUsed, incrementMessageCountBy)
+        }
+        return runCatching {
         val uid = requireUserId()
         require(conversationId.isNotBlank())
         val docRef = userRoot(uid).collection("conversations").document(conversationId)
@@ -231,13 +270,18 @@ class AquaFirestoreRepository(
         }
         docRef.update(updates).await()
         Unit
-    }.onFailure { e ->
-        if (e is CancellationException) throw e
-        val uid = auth.currentUser?.uid ?: "unauthenticated"
-        handleFirestoreError(e, OperationType.UPDATE, "users/$uid/conversations/$conversationId")
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            val uid = auth.currentUser?.uid ?: "unauthenticated"
+            handleFirestoreError(e, OperationType.UPDATE, "users/$uid/conversations/$conversationId")
+        }
     }
 
-    suspend fun deleteConversation(conversationId: String): Result<Unit> = runCatching {
+    suspend fun deleteConversation(conversationId: String): Result<Unit> {
+        activeLocalFallback()?.let { (store, _) ->
+            return store.deleteConversation(conversationId)
+        }
+        return runCatching {
         val uid = requireUserId()
         val convRef = userRoot(uid).collection("conversations").document(conversationId)
         val messages = convRef.collection("messages").get().await()
@@ -246,13 +290,18 @@ class AquaFirestoreRepository(
         }
         convRef.delete().await()
         Unit
-    }.onFailure { e ->
-        if (e is CancellationException) throw e
-        val uid = auth.currentUser?.uid ?: "unauthenticated"
-        handleFirestoreError(e, OperationType.DELETE, "users/$uid/conversations/$conversationId")
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            val uid = auth.currentUser?.uid ?: "unauthenticated"
+            handleFirestoreError(e, OperationType.DELETE, "users/$uid/conversations/$conversationId")
+        }
     }
 
     fun observeMessages(conversationId: String): Flow<List<ChatMessage>> = flow {
+        activeLocalFallback()?.let { (store, _) ->
+            emitAll(store.observeMessages(conversationId))
+            return@flow
+        }
         val uid = requireUserId()
         val path = "users/$uid/conversations/$conversationId/messages"
         emitAll(
@@ -270,7 +319,11 @@ class AquaFirestoreRepository(
         )
     }
 
-    suspend fun addMessage(message: ChatMessage): Result<String> = runCatching {
+    suspend fun addMessage(message: ChatMessage): Result<String> {
+        activeLocalFallback()?.let { (store, localUid) ->
+            return store.addMessage(localUid, message)
+        }
+        return runCatching {
         val uid = requireUserId()
         require(message.conversationId.isNotBlank() && VALID_ID_REGEX.matches(message.conversationId)) {
             "Valid conversationId is required."
@@ -309,19 +362,24 @@ class AquaFirestoreRepository(
             msgRef.set(payload).await()
         }
         msgRef.id
-    }.onFailure { e ->
-        if (e is CancellationException) throw e
-        val uid = auth.currentUser?.uid ?: "unauthenticated"
-        handleFirestoreError(
-            e,
-            OperationType.CREATE,
-            "users/$uid/conversations/${message.conversationId}/messages"
-        )
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            val uid = auth.currentUser?.uid ?: "unauthenticated"
+            handleFirestoreError(
+                e,
+                OperationType.CREATE,
+                "users/$uid/conversations/${message.conversationId}/messages"
+            )
+        }
     }
 
     // --- MEMORIES ---
 
     fun observeMemories(): Flow<List<MemoryItem>> = flow {
+        activeLocalFallback()?.let { (store, localUid) ->
+            emitAll(store.observeMemories(localUid))
+            return@flow
+        }
         val uid = requireUserId()
         val path = "users/$uid/memories"
         emitAll(
@@ -338,7 +396,11 @@ class AquaFirestoreRepository(
         )
     }
 
-    suspend fun saveMemory(memory: MemoryItem): Result<String> = runCatching {
+    suspend fun saveMemory(memory: MemoryItem): Result<String> {
+        activeLocalFallback()?.let { (store, localUid) ->
+            return store.saveMemory(localUid, memory)
+        }
+        return runCatching {
         val uid = requireUserId()
         val colRef = userRoot(uid).collection("memories")
         val (docRef, hasExplicitId) = resolveSafeDocRef(colRef, memory.id)
@@ -367,25 +429,35 @@ class AquaFirestoreRepository(
             docRef.set(payload).await()
         }
         docRef.id
-    }.onFailure { e ->
-        if (e is CancellationException) throw e
-        val uid = auth.currentUser?.uid ?: "unauthenticated"
-        handleFirestoreError(e, OperationType.WRITE, "users/$uid/memories")
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            val uid = auth.currentUser?.uid ?: "unauthenticated"
+            handleFirestoreError(e, OperationType.WRITE, "users/$uid/memories")
+        }
     }
 
-    suspend fun deleteMemory(memoryId: String): Result<Unit> = runCatching {
+    suspend fun deleteMemory(memoryId: String): Result<Unit> {
+        activeLocalFallback()?.let { (store, _) ->
+            return store.deleteMemory(memoryId)
+        }
+        return runCatching {
         val uid = requireUserId()
         userRoot(uid).collection("memories").document(memoryId).delete().await()
         Unit
-    }.onFailure { e ->
-        if (e is CancellationException) throw e
-        val uid = auth.currentUser?.uid ?: "unauthenticated"
-        handleFirestoreError(e, OperationType.DELETE, "users/$uid/memories/$memoryId")
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            val uid = auth.currentUser?.uid ?: "unauthenticated"
+            handleFirestoreError(e, OperationType.DELETE, "users/$uid/memories/$memoryId")
+        }
     }
 
     // --- SKILLS ---
 
     fun observeSkills(): Flow<List<AquaSkill>> = flow {
+        activeLocalFallback()?.let { (store, localUid) ->
+            emitAll(store.observeSkills(localUid))
+            return@flow
+        }
         val uid = requireUserId()
         val path = "users/$uid/skills"
         emitAll(
@@ -402,7 +474,11 @@ class AquaFirestoreRepository(
         )
     }
 
-    suspend fun saveSkill(skill: AquaSkill): Result<String> = runCatching {
+    suspend fun saveSkill(skill: AquaSkill): Result<String> {
+        activeLocalFallback()?.let { (store, localUid) ->
+            return store.saveSkill(localUid, skill)
+        }
+        return runCatching {
         val uid = requireUserId()
         val colRef = userRoot(uid).collection("skills")
         val (docRef, hasExplicitId) = resolveSafeDocRef(colRef, skill.id)
@@ -455,37 +531,52 @@ class AquaFirestoreRepository(
             docRef.set(payload).await()
         }
         docRef.id
-    }.onFailure { e ->
-        if (e is CancellationException) throw e
-        val uid = auth.currentUser?.uid ?: "unauthenticated"
-        handleFirestoreError(e, OperationType.WRITE, "users/$uid/skills")
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            val uid = auth.currentUser?.uid ?: "unauthenticated"
+            handleFirestoreError(e, OperationType.WRITE, "users/$uid/skills")
+        }
     }
 
-    suspend fun toggleSkillEnabled(skillId: String, enabled: Boolean): Result<Unit> = runCatching {
+    suspend fun toggleSkillEnabled(skillId: String, enabled: Boolean): Result<Unit> {
+        activeLocalFallback()?.let { (store, localUid) ->
+            return store.toggleSkillEnabled(localUid, skillId, enabled)
+        }
+        return runCatching {
         val uid = requireUserId()
         userRoot(uid).collection("skills").document(skillId)
             .update(mapOf("enabled" to enabled, "updatedAt" to FieldValue.serverTimestamp()))
             .await()
         Unit
-    }.onFailure { e ->
-        if (e is CancellationException) throw e
-        val uid = auth.currentUser?.uid ?: "unauthenticated"
-        handleFirestoreError(e, OperationType.UPDATE, "users/$uid/skills/$skillId")
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            val uid = auth.currentUser?.uid ?: "unauthenticated"
+            handleFirestoreError(e, OperationType.UPDATE, "users/$uid/skills/$skillId")
+        }
     }
 
-    suspend fun deleteSkill(skillId: String): Result<Unit> = runCatching {
+    suspend fun deleteSkill(skillId: String): Result<Unit> {
+        activeLocalFallback()?.let { (store, localUid) ->
+            return store.deleteSkill(localUid, skillId)
+        }
+        return runCatching {
         val uid = requireUserId()
         userRoot(uid).collection("skills").document(skillId).delete().await()
         Unit
-    }.onFailure { e ->
-        if (e is CancellationException) throw e
-        val uid = auth.currentUser?.uid ?: "unauthenticated"
-        handleFirestoreError(e, OperationType.DELETE, "users/$uid/skills/$skillId")
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            val uid = auth.currentUser?.uid ?: "unauthenticated"
+            handleFirestoreError(e, OperationType.DELETE, "users/$uid/skills/$skillId")
+        }
     }
 
     // --- WALLET CONFIG ---
 
     fun observeWalletConfigs(): Flow<List<WalletConfig>> = flow {
+        activeLocalFallback()?.let { (store, localUid) ->
+            emitAll(store.observeWalletConfigs(localUid))
+            return@flow
+        }
         val uid = requireUserId()
         val path = "users/$uid/wallets"
         emitAll(
@@ -502,7 +593,11 @@ class AquaFirestoreRepository(
         )
     }
 
-    suspend fun saveWalletConfig(config: WalletConfig): Result<String> = runCatching {
+    suspend fun saveWalletConfig(config: WalletConfig): Result<String> {
+        activeLocalFallback()?.let { (store, localUid) ->
+            return store.saveWalletConfig(localUid, config)
+        }
+        return runCatching {
         val uid = requireUserId()
         val colRef = userRoot(uid).collection("wallets")
         val (docRef, hasExplicitId) = resolveSafeDocRef(colRef, config.id)
@@ -548,25 +643,35 @@ class AquaFirestoreRepository(
             docRef.set(payload).await()
         }
         docRef.id
-    }.onFailure { e ->
-        if (e is CancellationException) throw e
-        val uid = auth.currentUser?.uid ?: "unauthenticated"
-        handleFirestoreError(e, OperationType.WRITE, "users/$uid/wallets")
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            val uid = auth.currentUser?.uid ?: "unauthenticated"
+            handleFirestoreError(e, OperationType.WRITE, "users/$uid/wallets")
+        }
     }
 
-    suspend fun deleteWalletConfig(walletId: String): Result<Unit> = runCatching {
+    suspend fun deleteWalletConfig(walletId: String): Result<Unit> {
+        activeLocalFallback()?.let { (store, localUid) ->
+            return store.deleteWalletConfig(localUid, walletId)
+        }
+        return runCatching {
         val uid = requireUserId()
         userRoot(uid).collection("wallets").document(walletId).delete().await()
         Unit
-    }.onFailure { e ->
-        if (e is CancellationException) throw e
-        val uid = auth.currentUser?.uid ?: "unauthenticated"
-        handleFirestoreError(e, OperationType.DELETE, "users/$uid/wallets/$walletId")
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            val uid = auth.currentUser?.uid ?: "unauthenticated"
+            handleFirestoreError(e, OperationType.DELETE, "users/$uid/wallets/$walletId")
+        }
     }
 
     // --- BROWSER TABS ---
 
     fun observeBrowserTabs(): Flow<List<BrowsingTab>> = flow {
+        activeLocalFallback()?.let { (store, localUid) ->
+            emitAll(store.observeBrowserTabs(localUid))
+            return@flow
+        }
         val uid = requireUserId()
         val path = "users/$uid/browser_tabs"
         emitAll(
@@ -583,7 +688,11 @@ class AquaFirestoreRepository(
         )
     }
 
-    suspend fun saveBrowserTab(tab: BrowsingTab): Result<String> = runCatching {
+    suspend fun saveBrowserTab(tab: BrowsingTab): Result<String> {
+        activeLocalFallback()?.let { (store, localUid) ->
+            return store.saveBrowserTab(localUid, tab)
+        }
+        return runCatching {
         val uid = requireUserId()
         val colRef = userRoot(uid).collection("browser_tabs")
         val (docRef, hasExplicitId) = resolveSafeDocRef(colRef, tab.id)
@@ -612,25 +721,35 @@ class AquaFirestoreRepository(
             docRef.set(payload).await()
         }
         docRef.id
-    }.onFailure { e ->
-        if (e is CancellationException) throw e
-        val uid = auth.currentUser?.uid ?: "unauthenticated"
-        handleFirestoreError(e, OperationType.WRITE, "users/$uid/browser_tabs")
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            val uid = auth.currentUser?.uid ?: "unauthenticated"
+            handleFirestoreError(e, OperationType.WRITE, "users/$uid/browser_tabs")
+        }
     }
 
-    suspend fun deleteBrowserTab(tabId: String): Result<Unit> = runCatching {
+    suspend fun deleteBrowserTab(tabId: String): Result<Unit> {
+        activeLocalFallback()?.let { (store, localUid) ->
+            return store.deleteBrowserTab(localUid, tabId)
+        }
+        return runCatching {
         val uid = requireUserId()
         userRoot(uid).collection("browser_tabs").document(tabId).delete().await()
         Unit
-    }.onFailure { e ->
-        if (e is CancellationException) throw e
-        val uid = auth.currentUser?.uid ?: "unauthenticated"
-        handleFirestoreError(e, OperationType.DELETE, "users/$uid/browser_tabs/$tabId")
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            val uid = auth.currentUser?.uid ?: "unauthenticated"
+            handleFirestoreError(e, OperationType.DELETE, "users/$uid/browser_tabs/$tabId")
+        }
     }
 
     // --- AUTONOMOUS ROUTINES ---
 
     fun observeRoutines(): Flow<List<AquaRoutine>> = flow {
+        activeLocalFallback()?.let { (store, localUid) ->
+            emitAll(store.observeRoutines(localUid))
+            return@flow
+        }
         val uid = requireUserId()
         val path = "users/$uid/routines"
         emitAll(
@@ -647,7 +766,11 @@ class AquaFirestoreRepository(
         )
     }
 
-    suspend fun saveRoutine(routine: AquaRoutine): Result<String> = runCatching {
+    suspend fun saveRoutine(routine: AquaRoutine): Result<String> {
+        activeLocalFallback()?.let { (store, localUid) ->
+            return store.saveRoutine(localUid, routine)
+        }
+        return runCatching {
         val uid = requireUserId()
         val colRef = userRoot(uid).collection("routines")
         val (docRef, hasExplicitId) = resolveSafeDocRef(colRef, routine.id)
@@ -684,13 +807,18 @@ class AquaFirestoreRepository(
             docRef.set(payload).await()
         }
         docRef.id
-    }.onFailure { e ->
-        if (e is CancellationException) throw e
-        val uid = auth.currentUser?.uid ?: "unauthenticated"
-        handleFirestoreError(e, OperationType.WRITE, "users/$uid/routines")
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            val uid = auth.currentUser?.uid ?: "unauthenticated"
+            handleFirestoreError(e, OperationType.WRITE, "users/$uid/routines")
+        }
     }
 
-    suspend fun recordRoutineRun(routineId: String, summary: String): Result<Unit> = runCatching {
+    suspend fun recordRoutineRun(routineId: String, summary: String): Result<Unit> {
+        activeLocalFallback()?.let { (store, localUid) ->
+            return store.recordRoutineRun(localUid, routineId, summary)
+        }
+        return runCatching {
         val uid = requireUserId()
         userRoot(uid).collection("routines").document(routineId)
             .update(
@@ -701,26 +829,35 @@ class AquaFirestoreRepository(
                 )
             ).await()
         Unit
-    }.onFailure { e ->
-        if (e is CancellationException) throw e
-        val uid = auth.currentUser?.uid ?: "unauthenticated"
-        handleFirestoreError(e, OperationType.UPDATE, "users/$uid/routines/$routineId")
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            val uid = auth.currentUser?.uid ?: "unauthenticated"
+            handleFirestoreError(e, OperationType.UPDATE, "users/$uid/routines/$routineId")
+        }
     }
 
-    suspend fun deleteRoutine(routineId: String): Result<Unit> = runCatching {
+    suspend fun deleteRoutine(routineId: String): Result<Unit> {
+        activeLocalFallback()?.let { (store, localUid) ->
+            return store.deleteRoutine(localUid, routineId)
+        }
+        return runCatching {
         val uid = requireUserId()
         userRoot(uid).collection("routines").document(routineId).delete().await()
         Unit
-    }.onFailure { e ->
-        if (e is CancellationException) throw e
-        val uid = auth.currentUser?.uid ?: "unauthenticated"
-        handleFirestoreError(e, OperationType.DELETE, "users/$uid/routines/$routineId")
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            val uid = auth.currentUser?.uid ?: "unauthenticated"
+            handleFirestoreError(e, OperationType.DELETE, "users/$uid/routines/$routineId")
+        }
     }
 
     // --- GOOGLE DRIVE HISTORY EXPORT / RESTORE ---
 
-    suspend fun fetchAllConversationsWithMessagesOnce(): Result<List<Pair<Conversation, List<ChatMessage>>>> =
-        runCatching {
+    suspend fun fetchAllConversationsWithMessagesOnce(): Result<List<Pair<Conversation, List<ChatMessage>>>> {
+        activeLocalFallback()?.let { (store, localUid) ->
+            return store.fetchAllConversationsWithMessagesOnce(localUid)
+        }
+        return runCatching {
             val uid = requireUserId()
             val convSnaps = userRoot(uid).collection("conversations")
                 .orderBy("updatedAt", Query.Direction.DESCENDING)
@@ -744,8 +881,13 @@ class AquaFirestoreRepository(
                 conv to msgs
             }
         }
+    }
 
-    suspend fun fetchMemoriesOnce(): Result<List<MemoryItem>> = runCatching {
+    suspend fun fetchMemoriesOnce(): Result<List<MemoryItem>> {
+        activeLocalFallback()?.let { (store, localUid) ->
+            return store.fetchMemoriesOnce(localUid)
+        }
+        return runCatching {
         val uid = requireUserId()
         val memSnaps = userRoot(uid).collection("memories")
             .orderBy("updatedAt", Query.Direction.DESCENDING)
@@ -755,10 +897,14 @@ class AquaFirestoreRepository(
             MemoryItem::class.java,
             DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
         )
+        }
     }
 
-    suspend fun importDriveSnapshot(snapshot: DriveHistorySnapshot): Result<Pair<Int, Int>> =
-        runCatching {
+    suspend fun importDriveSnapshot(snapshot: DriveHistorySnapshot): Result<Pair<Int, Int>> {
+        activeLocalFallback()?.let { (store, localUid) ->
+            return store.importDriveSnapshot(localUid, snapshot)
+        }
+        return runCatching {
             val uid = requireUserId()
             val validIdRegex = Regex("^[a-zA-Z0-9_\\-]{1,128}$")
             var restoredConvs = 0
@@ -838,6 +984,7 @@ class AquaFirestoreRepository(
 
             restoredConvs to restoredMemories
         }
+    }
 
     private companion object {
         val VALID_ID_REGEX = Regex("^[a-zA-Z0-9_\\-]{1,128}$")

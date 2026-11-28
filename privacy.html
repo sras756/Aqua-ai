@@ -350,7 +350,7 @@
         <div>
           <strong style="display:block;font-size:0.95rem;">Aqua AI Identity Portal — Verify Account &amp; Privacy</strong>
           <span style="font-size:0.83rem;color:var(--muted);">
-            Sign in with Google Identity Services or Aqua Android App to manage your Aqua ID Passport, Web Vault PIN, Passkey, and Privacy receipt.
+            Sign in with your Aqua AI account (Email / @handle), Google Identity Services, or Aqua Android App to manage your Aqua ID Passport, Web Vault PIN, Passkey, and Privacy receipt.
           </span>
         </div>
       </div>
@@ -411,9 +411,9 @@
         <article class="clause-card" id="sec-1">
           <h2>1. Information We Access &amp; Portal Sign-In</h2>
           <ul>
-            <li><strong>App Account Authentication:</strong> When you sign in with Google via Firebase Authentication, Aqua AI receives your Firebase UID, display name, email address, and profile photo URL solely to authenticate your session and isolate your user data.</li>
-            <li><strong>Website Sign in with Google (Privacy &amp; Terms Portal):</strong> When you sign in on this web portal via Google Identity Services (<code>accounts.google.com/gsi/client</code>), your signed Google ID token (JWT) is decoded strictly client-side in your browser to display your name, email, and avatar and store a local policy acknowledgement receipt inside browser <code>localStorage</code>. No third-party tracking server stores your website session.</li>
-            <li><strong>Age Tier &amp; Optional Gender Profile:</strong> You may provide your age (validated 13+) and an optional gender identity/pronoun preference stored inside your user-scoped Firestore settings document (<code>users/{uid}/settings/preferences</code>) solely to enforce 13+ safety guardrails and adapt conversational tone.</li>
+            <li><strong>First-Party Aqua AI Account Auth:</strong> When you create or sign into a first-party Aqua AI account (email or <code>@handle</code>) in the app or on this web portal, passwords and one-time recovery keys are hashed locally via salted <code>PBKDF2-HMAC-SHA256</code> (65,536–100,000 iterations) and stored encrypted on Android or inside browser <code>localStorage</code> with zero plaintext credential storage.</li>
+            <li><strong>Optional Google Sign-In &amp; Cloud Sync:</strong> When you sign in with Google via Firebase Authentication or Google Identity Services (<code>accounts.google.com/gsi/client</code>), Aqua AI receives your signed ID token / UID, display name, email, and avatar solely to authenticate your session and sync user-scoped records.</li>
+            <li><strong>Age Tier &amp; Optional Gender Profile:</strong> You may provide your age (validated 13+) and an optional gender identity/pronoun preference stored inside your user-scoped settings solely to enforce 13+ safety guardrails and adapt conversational tone.</li>
             <li><strong>User-Initiated Prompts &amp; Attachments:</strong> Text messages, voice transcripts, documents, and images selected via Android Photo Picker or Storage Access Framework (SAF) are processed only when you submit them to generate AI responses.</li>
           </ul>
         </article>
@@ -467,10 +467,12 @@
         </article>
 
         <article class="clause-card" id="sec-7">
-          <h2>7. Third-Party Blockchain &amp; Market Services</h2>
-          <p>
-            When refreshing balances, estimating gas, resolving ENS names, querying CoinGecko token prices, or broadcasting signed transactions, Aqua AI sends only public wallet addresses, signed raw payloads, or asset IDs directly to public RPC endpoints and CoinGecko APIs.
-          </p>
+          <h2>7. Advertising (Google AdMob), Blockchain &amp; Market Services</h2>
+          <ul>
+            <li><strong>Google AdMob &amp; Advertising ID (<code>AD_ID</code>):</strong> Aqua AI integrates the official Google Mobile Ads SDK for non-intrusive anchored adaptive banners (hidden inside Wallet, Auth, and Lock screens) and optional user-initiated rewarded ads. You can disable banner ads or enforce Non-Personalized Ads (<code>npa=1</code>) anytime inside Settings → <em>AdMob Ads &amp; Privacy</em>.</li>
+            <li><strong>COPPA &amp; Teen Mode Ad Safety:</strong> Profiles under age 13 are completely blocked from ad requests; users aged 13–17 automatically enforce Teen-safe content ratings (<code>T</code>) and non-personalized ads (under-age consent tag). Google Drive Vault contents are never used for advertising.</li>
+            <li><strong>Blockchain &amp; Market Services:</strong> When refreshing balances, estimating gas, resolving ENS names, querying CoinGecko token prices, or broadcasting signed transactions, Aqua AI sends only public wallet addresses, signed raw payloads, or asset IDs directly to public RPC endpoints and CoinGecko APIs.</li>
+          </ul>
         </article>
 
         <article class="clause-card" id="sec-8">

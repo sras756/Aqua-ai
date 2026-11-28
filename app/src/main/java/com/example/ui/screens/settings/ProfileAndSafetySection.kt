@@ -59,6 +59,8 @@ import com.example.domain.AgeTier
 import com.example.domain.UserGender
 import com.example.domain.UserProfilePolicy
 import com.example.ui.auth.AquaAccountLockManager
+import com.example.ui.auth.AquaOwnAccountSummary
+import com.example.ui.auth.AquaOwnAuthManager
 import com.example.ui.auth.PasscodeVerifyResult
 import com.example.ui.components.AquaGlassCard
 import com.example.ui.components.AquaProfileTierPill
@@ -74,12 +76,23 @@ import java.util.Locale
 fun AccountSignOutCard(
     currentUser: FirebaseUser?,
     onSignOut: () -> Unit,
-    onCopyAquaId: ((String) -> Unit)? = null
+    onCopyAquaId: ((String) -> Unit)? = null,
+    ownAccount: AquaOwnAccountSummary? = null,
+    onLinkGoogleCloud: (() -> Unit)? = null
 ) {
     val c = AquaTheme.colors
     val context = LocalContext.current
-    val uid = currentUser?.uid.orEmpty()
+    val uid = currentUser?.uid ?: ownAccount?.uid.orEmpty()
+    val displayTitle = currentUser?.displayName?.takeIf { it.isNotBlank() }
+        ?: ownAccount?.displayName
+        ?: "Authenticated Operator"
+    val displaySubtitle = currentUser?.email?.takeIf { it.isNotBlank() }
+        ?: ownAccount?.identifier?.takeIf { it.isNotBlank() }
+        ?: uid
+    val isGoogleLinked = currentUser != null
+
     val lockManager = remember(context) { AquaAccountLockManager(context) }
+    val ownAuthManager = remember(context) { AquaOwnAuthManager(context) }
     val authState by AquaAccountLockManager.authUiState.collectAsStateWithLifecycle()
     val biometricSupported = remember(context) { BiometricAuthHelper.isBiometricAvailable(context) }
 
@@ -87,17 +100,25 @@ fun AccountSignOutCard(
         if (uid.isNotBlank()) lockManager.refreshSharedState(uid)
     }
 
-    val aquaId = remember(uid, authState.aquaId) {
-        authState.aquaId.ifBlank { AquaAccountLockManager.deriveAquaId(uid) }
+    val aquaId = remember(uid, authState.aquaId, ownAccount?.aquaId) {
+        ownAccount?.aquaId?.takeIf { it.isNotBlank() }
+            ?: authState.aquaId.ifBlank { AquaAccountLockManager.deriveAquaId(uid) }
     }
 
     var showPasscodeDialog by remember { mutableStateOf(false) }
+    var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showAuditLog by remember { mutableStateOf(false) }
     var pinEntry by remember { mutableStateOf("") }
     var pinConfirm by remember { mutableStateOf("") }
     var currentPinForDisable by remember { mutableStateOf("") }
     var dialogMode by remember { mutableStateOf("setup") } // "setup" or "disable"
     var dialogError by remember { mutableStateOf<String?>(null) }
+
+    var currentPwInput by remember { mutableStateOf("") }
+    var newPwInput by remember { mutableStateOf("") }
+    var confirmPwInput by remember { mutableStateOf("") }
+    var pwDialogError by remember { mutableStateOf<String?>(null) }
+    var pwFeedback by remember { mutableStateOf<String?>(null) }
 
     AquaGlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -117,19 +138,23 @@ fun AccountSignOutCard(
                     Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = c.accentCyan)
                     Column {
                         Text(
-                            text = currentUser?.displayName ?: "Authenticated Operator",
+                            text = displayTitle,
                             style = MaterialTheme.typography.titleMedium,
                             color = c.textPrimary
                         )
                         Text(
-                            text = currentUser?.email ?: uid,
+                            text = displaySubtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = c.textMuted
                         )
                     }
                 }
                 AquaStatusPill(
-                    label = if (authState.appLockEnabled) "LOCK ARMED" else "VERIFIED",
+                    label = when {
+                        authState.appLockEnabled -> "LOCK ARMED"
+                        isGoogleLinked -> "GOOGLE + AQUA"
+                        else -> "AQUA OWN AUTH"
+                    },
                     accent = if (authState.appLockEnabled) c.success else c.accentCyan
                 )
             }
@@ -205,6 +230,76 @@ fun AccountSignOutCard(
                         Spacer(Modifier.width(6.dp))
                         Text("Lock Now", color = c.amber)
                     }
+                }
+            }
+
+            if (ownAccount != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            currentPwInput = ""
+                            newPwInput = ""
+                            confirmPwInput = ""
+                            pwDialogError = null
+                            showChangePasswordDialog = true
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("aqua_change_password_button")
+                    ) {
+                        Text("Change Password", color = c.accentCyan)
+                    }
+
+                    if (!isGoogleLinked && onLinkGoogleCloud != null) {
+                        OutlinedButton(
+                            onClick = onLinkGoogleCloud,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("aqua_link_google_sync_button")
+                        ) {
+                            Text("Link Google Sync", color = c.accentTeal)
+                        }
+                    }
+                }
+
+                if (biometricSupported) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(c.elevatedSurface, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.Fingerprint, contentDescription = null, tint = c.accentCyan, modifier = Modifier.size(20.dp))
+                            Column {
+                                Text("Biometric Sign-In", style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                                Text(
+                                    text = "Sign back into ${ownAccount.identifier} using biometrics",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = c.textMuted
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = ownAccount.biometricEnabled,
+                            onCheckedChange = { ownAuthManager.setBiometricQuickSignIn(ownAccount.uid, it) },
+                            modifier = Modifier.testTag("aqua_own_biometric_switch")
+                        )
+                    }
+                }
+                pwFeedback?.let { msg ->
+                    Text(msg, style = MaterialTheme.typography.labelSmall, color = c.success)
                 }
             }
 
@@ -407,6 +502,73 @@ fun AccountSignOutCard(
             },
             dismissButton = {
                 TextButton(onClick = { showPasscodeDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showChangePasswordDialog && ownAccount != null) {
+        AlertDialog(
+            onDismissRequest = { showChangePasswordDialog = false },
+            title = { Text("Change Aqua Account Password") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Update the PBKDF2-HMAC-SHA256 password for ${ownAccount.identifier}.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = currentPwInput,
+                        onValueChange = { currentPwInput = it },
+                        label = { Text("Current Password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = newPwInput,
+                        onValueChange = { newPwInput = it },
+                        label = { Text("New Password (8+ chars)") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = confirmPwInput,
+                        onValueChange = { confirmPwInput = it },
+                        label = { Text("Confirm New Password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    pwDialogError?.let { err ->
+                        Text(err, color = c.error, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (newPwInput != confirmPwInput) {
+                            pwDialogError = "New passwords do not match."
+                            return@Button
+                        }
+                        ownAuthManager.changePassword(ownAccount.uid, currentPwInput, newPwInput)
+                            .onSuccess {
+                                pwFeedback = "Aqua AI password updated."
+                                showChangePasswordDialog = false
+                            }
+                            .onFailure { err ->
+                                pwDialogError = err.localizedMessage ?: "Failed to update password."
+                            }
+                    }
+                ) {
+                    Text("Update Password")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showChangePasswordDialog = false }) {
                     Text("Cancel")
                 }
             }
