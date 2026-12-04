@@ -147,5 +147,25 @@ class AquaAdsManagerTest {
 
         composeTestRule.onNodeWithTag("settings_ads_npa_switch").performClick()
         assertTrue(currentPrefs.nonPersonalizedOnly)
+
+        composeTestRule.onNodeWithTag("settings_ads_enabled_switch").performScrollTo().performClick()
+        assertFalse(currentPrefs.adsEnabled)
+        composeTestRule.onNodeWithTag("settings_ad_free_badge").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_ads_npa_switch").performScrollTo().assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("settings_load_rewarded_ad_button").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun `resolveAdPolicy reflects Ad-Free Mode and clears cached ads when disabled`() {
+        val adult = UserSettings(ageYears = 25, ageGroup = AgeTier.ADULT_18_PLUS.id, ageGateConfirmed = true)
+        val adFreePolicy = AquaAdsManager.resolveAdPolicy(
+            adult,
+            AdPreferencesConfig(adsEnabled = false, nonPersonalizedOnly = false)
+        )
+        assertFalse(adFreePolicy.eligible)
+        assertTrue(adFreePolicy.summaryLabel.contains("Ad-Free"))
+
+        AquaAdsManager.clearCachedAdsIfDisabled(false)
+        assertEquals(com.example.ads.RewardedAdState.Idle, AquaAdsManager.rewardedState.value)
     }
 }

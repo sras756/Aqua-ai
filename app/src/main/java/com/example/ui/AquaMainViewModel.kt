@@ -10,6 +10,7 @@ import android.os.Build
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ads.AquaAdsManager
 import com.example.ai.ContextManager
 import com.example.ai.ConversationMarkdownExporter
 import com.example.ai.DiagnosticReportExporter
@@ -1826,7 +1827,16 @@ class AquaMainViewModel(
     }
 
     fun updateAdPreferences(config: AdPreferencesConfig) {
+        val wasEnabled = localPrefs.adPreferences.value.adsEnabled
         localPrefs.setAdPreferences(config)
+        AquaAdsManager.clearCachedAdsIfDisabled(config.adsEnabled)
+        if (wasEnabled != config.adsEnabled) {
+            _bannerMessage.value = if (config.adsEnabled) {
+                "In-app ads enabled."
+            } else {
+                "Ad-Free Mode enabled. In-app ads are now hidden."
+            }
+        }
     }
 
     fun setWindowBrightness(activity: Activity?, percent: Int) {

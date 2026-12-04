@@ -112,7 +112,7 @@ object AquaAdsManager {
                 } else {
                     RequestConfiguration.TAG_FOR_UNDER_AGE_OF_CONSENT_TRUE
                 },
-                summaryLabel = "Disabled by User"
+                summaryLabel = "Ad-Free Mode (Disabled by User)"
             )
         }
 
@@ -322,6 +322,13 @@ object AquaAdsManager {
     fun resetRewardedStateForIdle() {
         if (_rewardedState.value !is RewardedAdState.Loading && _rewardedState.value !is RewardedAdState.Showing) {
             _rewardedState.value = if (cachedRewardedAd != null) RewardedAdState.Ready else RewardedAdState.Idle
+        }
+    }
+
+    fun clearCachedAdsIfDisabled(adsEnabled: Boolean) {
+        if (!adsEnabled) {
+            cachedRewardedAd = null
+            _rewardedState.value = RewardedAdState.Idle
         }
     }
 }

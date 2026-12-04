@@ -148,6 +148,11 @@
   function injectAdSenseScript(clientId) {
     if (!CLIENT_ID_RE.test(clientId)) return;
     if (scriptInjectedForClient === clientId) return;
+    const existing = document.querySelector('script[src*="adsbygoogle.js?client=' + clientId + '"]');
+    if (existing) {
+      scriptInjectedForClient = clientId;
+      return;
+    }
     scriptInjectedForClient = clientId;
     const script = document.createElement("script");
     script.async = true;
@@ -382,6 +387,9 @@
     }
 
     if (!policy.eligible) {
+      window.adsbygoogle = window.adsbygoogle || [];
+      window.adsbygoogle.pauseAdRequests = 1;
+      window.adsbygoogle.requestNonPersonalizedAds = 1;
       if (pillEl) {
         pillEl.textContent = policy.label;
         pillEl.className = "aqua-web-ads-pill is-muted";
@@ -433,6 +441,7 @@
     if (spPolicy) spPolicy.textContent = policy.label;
 
     window.adsbygoogle = window.adsbygoogle || [];
+    window.adsbygoogle.pauseAdRequests = 0;
     window.adsbygoogle.requestNonPersonalizedAds = policy.nonPersonalizedOnly ? 1 : 0;
     injectAdSenseScript(cfg.clientId);
 

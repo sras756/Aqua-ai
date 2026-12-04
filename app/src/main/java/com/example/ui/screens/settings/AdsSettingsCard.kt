@@ -1,6 +1,11 @@
 package com.example.ui.screens.settings
 
 import android.app.Activity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -14,9 +19,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.PrivacyTip
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -56,6 +63,7 @@ fun AdsMonetizationAndPrivacyCard(
     val isTestIds = AquaAdsManager.isUsingOfficialGoogleTestIds()
     val under13Blocked = policy.ageTier == AgeTier.UNDER_13_BLOCKED
     val minorLockedNpa = policy.isMinorOrUnsetProtected
+    val adFreeActive = !under13Blocked && !adPreferences.adsEnabled
 
     AquaGlassCard(
         modifier = Modifier
@@ -75,17 +83,31 @@ fun AdsMonetizationAndPrivacyCard(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Filled.Campaign, contentDescription = null, tint = c.accentCyan)
+                    Icon(
+                        imageVector = if (adFreeActive) Icons.Filled.VerifiedUser else Icons.Filled.Campaign,
+                        contentDescription = null,
+                        tint = if (adFreeActive) c.success else c.accentCyan
+                    )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "AdMob Ads & Privacy",
+                        text = "Ad-Free Mode & Ad Privacy",
                         style = MaterialTheme.typography.titleMedium,
                         color = c.textPrimary
                     )
                 }
                 AquaStatusPill(
-                    label = if (under13Blocked) "COPPA OFF" else if (isTestIds) "TEST ADS" else "LIVE ADS",
-                    accent = if (under13Blocked) c.amber else if (isTestIds) c.accentTeal else c.success,
+                    label = when {
+                        under13Blocked -> "COPPA OFF"
+                        adFreeActive -> "AD-FREE"
+                        isTestIds -> "TEST ADS"
+                        else -> "LIVE ADS"
+                    },
+                    accent = when {
+                        under13Blocked -> c.amber
+                        adFreeActive -> c.success
+                        isTestIds -> c.accentTeal
+                        else -> c.success
+                    },
                     modifier = Modifier.testTag("settings_ads_status_pill")
                 )
             }
@@ -94,26 +116,61 @@ fun AdsMonetizationAndPrivacyCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(c.elevatedSurface, RoundedCornerShape(12.dp))
-                    .border(1.dp, c.borderGlow.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                    .border(
+                        1.dp,
+                        if (adFreeActive) c.success.copy(alpha = 0.5f) else c.borderGlow.copy(alpha = 0.45f),
+                        RoundedCornerShape(12.dp)
+                    )
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
                     text = "Active Policy: ${policy.summaryLabel}",
                     style = MaterialTheme.typography.labelLarge,
-                    color = c.accentCyan,
+                    color = if (adFreeActive) c.success else c.accentCyan,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.testTag("settings_ads_policy_label")
                 )
                 Text(
-                    text = if (isTestIds) {
-                        "Google Mobile Ads SDK initialized with Google's official Android Test IDs. Set ADMOB_* keys in AI Studio Secrets before Play release."
-                    } else {
-                        "Google Mobile Ads SDK configured with your production AdMob App & Ad Unit IDs. Ads are hidden on Wallet & Lock screens."
+                    text = when {
+                        under13Blocked -> "All banner and rewarded ads are automatically blocked under COPPA protection for profiles under 13."
+                        adFreeActive -> "Ad-Free Mode is active across Aqua AI. Bottom banner ads and rewarded prompts are completely hidden."
+                        isTestIds -> "Google Mobile Ads SDK initialized with Google's official Android Test IDs. Set ADMOB_* keys in AI Studio Secrets before Play release."
+                        else -> "Google Mobile Ads SDK configured with your production AdMob App & Ad Unit IDs. Ads are hidden on Wallet & Lock screens."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = c.textMuted
                 )
+            }
+
+            AnimatedVisibility(
+                visible = adFreeActive,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(c.success.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                        .border(1.dp, c.success.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .testTag("settings_ad_free_badge"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Block,
+                        contentDescription = null,
+                        tint = c.success,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Ad-Free Experience Enabled — distraction-free workspace active.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = c.success,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
 
             Row(
@@ -126,18 +183,18 @@ fun AdsMonetizationAndPrivacyCard(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
-                        text = "Show Adaptive Banner Ads",
+                        text = "Show In-App Ads",
                         style = MaterialTheme.typography.bodyMedium,
                         color = c.textPrimary
                     )
                     Text(
-                        text = if (under13Blocked) {
-                            "Automatically blocked for profiles under 13"
-                        } else {
-                            "Non-intrusive bottom bar outside Wallet & Lock flows"
+                        text = when {
+                            under13Blocked -> "Automatically blocked for profiles under 13"
+                            adFreeActive -> "Off • Ad-Free Mode active (toggle on to re-enable ads)"
+                            else -> "Toggle off to enjoy an Ad-Free experience across Aqua AI"
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = c.textMuted
+                        color = if (adFreeActive) c.success else c.textMuted
                     )
                 }
                 Switch(
@@ -171,10 +228,10 @@ fun AdsMonetizationAndPrivacyCard(
                             color = c.textPrimary
                         )
                         Text(
-                            text = if (minorLockedNpa) {
-                                "Enforced automatically for Teen (13–17) or unconfirmed age"
-                            } else {
-                                "Disable interest-based AdMob targeting (npa=1)"
+                            text = when {
+                                adFreeActive -> "Unavailable while Ad-Free Mode is active"
+                                minorLockedNpa -> "Enforced automatically for Teen (13–17) or unconfirmed age"
+                                else -> "Disable interest-based AdMob targeting (npa=1)"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = c.textMuted
@@ -183,7 +240,7 @@ fun AdsMonetizationAndPrivacyCard(
                 }
                 Switch(
                     checked = policy.nonPersonalizedOnly,
-                    enabled = !minorLockedNpa && !under13Blocked,
+                    enabled = !minorLockedNpa && !under13Blocked && adPreferences.adsEnabled,
                     onCheckedChange = { npa ->
                         onUpdateAdPreferences(adPreferences.copy(nonPersonalizedOnly = npa))
                     },
@@ -191,22 +248,26 @@ fun AdsMonetizationAndPrivacyCard(
                 )
             }
 
-            val statusText = when (val st = rewardedState) {
-                RewardedAdState.Idle -> "Optional: load & watch a short AdMob rewarded video to support Aqua AI."
-                RewardedAdState.Loading -> "Requesting rewarded ad from Google AdMob..."
-                RewardedAdState.Ready -> "Rewarded ad loaded and ready to view."
-                RewardedAdState.Showing -> "Playing rewarded ad..."
-                is RewardedAdState.RewardEarned -> "Thank you! Verified AdMob reward earned (${st.amount} ${st.type})."
-                is RewardedAdState.Failed -> st.message
+            val statusText = when {
+                adFreeActive -> "Ad-Free Mode is active. Re-enable In-App Ads above if you wish to load optional support ads."
+                else -> when (val st = rewardedState) {
+                    RewardedAdState.Idle -> "Optional: load & watch a short AdMob rewarded video to support Aqua AI."
+                    RewardedAdState.Loading -> "Requesting rewarded ad from Google AdMob..."
+                    RewardedAdState.Ready -> "Rewarded ad loaded and ready to view."
+                    RewardedAdState.Showing -> "Playing rewarded ad..."
+                    is RewardedAdState.RewardEarned -> "Thank you! Verified AdMob reward earned (${st.amount} ${st.type})."
+                    is RewardedAdState.Failed -> st.message
+                }
             }
 
             Text(
                 text = statusText,
                 style = MaterialTheme.typography.bodySmall,
-                color = when (rewardedState) {
-                    is RewardedAdState.RewardEarned -> c.success
-                    is RewardedAdState.Failed -> c.amber
-                    RewardedAdState.Ready -> c.accentCyan
+                color = when {
+                    adFreeActive -> c.textMuted
+                    rewardedState is RewardedAdState.RewardEarned -> c.success
+                    rewardedState is RewardedAdState.Failed -> c.amber
+                    rewardedState == RewardedAdState.Ready -> c.accentCyan
                     else -> c.textMuted
                 },
                 modifier = Modifier.testTag("settings_rewarded_ad_status")
@@ -226,7 +287,7 @@ fun AdsMonetizationAndPrivacyCard(
                 ) {
                     Text(
                         text = if (rewardedState == RewardedAdState.Loading) "Loading..." else "Load Support Ad",
-                        color = c.accentCyan
+                        color = if (policy.eligible) c.accentCyan else c.textMuted
                     )
                 }
 

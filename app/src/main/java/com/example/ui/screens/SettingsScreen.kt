@@ -196,6 +196,13 @@ fun SettingsScreen(viewModel: AquaMainViewModel) {
                                 )
                             }
                             AquaAnimatedEntrance(index = 2) {
+                                AdsMonetizationAndPrivacyCard(
+                                    settings = settings,
+                                    adPreferences = adPreferences,
+                                    onUpdateAdPreferences = { viewModel.updateAdPreferences(it) }
+                                )
+                            }
+                            AquaAnimatedEntrance(index = 2) {
                                 AiPersonaAndDirectiveCard(
                                     activePersonaId = activePersonaId,
                                     savedDirective = savedDirective,
@@ -265,11 +272,6 @@ fun SettingsScreen(viewModel: AquaMainViewModel) {
                                 onOpenAppSettings = { viewModel.deviceController.openAndroidSettings("apps") },
                                 onExportDiagnostics = { exportDiagnosticsLauncher.launch("aqua-diagnostics.md") }
                             )
-                            AdsMonetizationAndPrivacyCard(
-                                settings = settings,
-                                adPreferences = adPreferences,
-                                onUpdateAdPreferences = { viewModel.updateAdPreferences(it) }
-                            )
                             LegalTrustLinksCard(
                                 complianceReport = complianceReport,
                                 onOpenLegalDoc = { doc -> activeLegalDialog = doc }
@@ -316,6 +318,16 @@ fun SettingsScreen(viewModel: AquaMainViewModel) {
                                     onSaveProfile = { age, genderId ->
                                         viewModel.updateUserProfile(age, genderId)
                                     }
+                                )
+                            }
+                        }
+
+                        item {
+                            AquaAnimatedEntrance(index = 2) {
+                                AdsMonetizationAndPrivacyCard(
+                                    settings = settings,
+                                    adPreferences = adPreferences,
+                                    onUpdateAdPreferences = { viewModel.updateAdPreferences(it) }
                                 )
                             }
                         }
@@ -405,14 +417,6 @@ fun SettingsScreen(viewModel: AquaMainViewModel) {
                                 onRequestLocation = { coarseLocationLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION) },
                                 onOpenAppSettings = { viewModel.deviceController.openAndroidSettings("apps") },
                                 onExportDiagnostics = { exportDiagnosticsLauncher.launch("aqua-diagnostics.md") }
-                            )
-                        }
-
-                        item {
-                            AdsMonetizationAndPrivacyCard(
-                                settings = settings,
-                                adPreferences = adPreferences,
-                                onUpdateAdPreferences = { viewModel.updateAdPreferences(it) }
                             )
                         }
 

@@ -32,17 +32,19 @@ jobs:
           mkdir -p _site/public/branding
           touch _site/.nojekyll
           cp index.html privacy.html terms.html aqua-auth.js aqua-ads.js _site/
+          if [ -f ads.txt ]; then cp ads.txt _site/; fi
           cp -r public/branding/* _site/public/branding/
           if echo "${ADSENSE_CLIENT_ID}" | grep -Eq '^ca-pub-[0-9]{16}$'; then
             PUB_NUM="${ADSENSE_CLIENT_ID#ca-}"
             echo "google.com, ${PUB_NUM}, DIRECT, f08c47fec0942fa0" > _site/ads.txt
             for f in _site/index.html _site/privacy.html _site/terms.html; do
-              sed -i "s|<meta name=\"google-adsense-account\" content=\"\" />|<meta name=\"google-adsense-account\" content=\"${ADSENSE_CLIENT_ID}\" />|" "$f"
+              sed -i "s|<meta name=\"google-adsense-account\" content=\"[^\"]*\" />|<meta name=\"google-adsense-account\" content=\"${ADSENSE_CLIENT_ID}\" />|" "$f"
+              sed -i "s|adsbygoogle\.js?client=ca-pub-[0-9]\{16\}|adsbygoogle.js?client=${ADSENSE_CLIENT_ID}|g" "$f"
             done
           fi
           if echo "${ADSENSE_SLOT_ID}" | grep -Eq '^[0-9]{10}$'; then
             for f in _site/index.html _site/privacy.html _site/terms.html; do
-              sed -i "s|<meta name=\"aqua-adsense-slot\" content=\"\" />|<meta name=\"aqua-adsense-slot\" content=\"${ADSENSE_SLOT_ID}\" />|" "$f"
+              sed -i "s|<meta name=\"aqua-adsense-slot\" content=\"[^\"]*\" />|<meta name=\"aqua-adsense-slot\" content=\"${ADSENSE_SLOT_ID}\" />|" "$f"
             done
           fi
           echo "name=github-pages-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
